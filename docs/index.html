@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Human Genome Explorer</title>
-<meta name="description" content="Every human protein-coding gene classified by organ, function and cellular location, with disease genetics and pathway enrichment from Open Targets and Reactome, and an expression/manufacturability read from UniProt sequence features.">
+<title>Makeable</title>
+<meta name="description" content="From disease mechanism to whether you could actually build the protein. Gene annotation from HPA and UniProt, disease genetics and pathway enrichment from Open Targets and Reactome, and an expression feasibility read per host.">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="theme.css">
 <style>
@@ -87,6 +87,68 @@
   padding: var(--cds-pad-sm) var(--cds-pad-md); background: var(--color-panel); border: 1px solid var(--color-fg-muted);
   border-radius: var(--cds-radius); font-size: var(--cds-font-size-caption); }
 .hg-setbanner:empty { display: none; }
+
+/* ---------- legibility pass ---------- */
+/* The inherited scale bottomed out at 12.5px for tables and 15px for body, and
+   panel, page and border all sat within about 1.1:1 of each other, so nothing
+   separated visually. This raises size, spacing and structural contrast only.
+   No chart colour is touched: the validated palette is unchanged. */
+.hg {
+  --cds-font-size-caption: 0.875rem;
+  --cds-font-size-body: 1.0625rem;
+  --cds-font-size-heading: 1.625rem;
+  --cds-font-size-title: 2.25rem;
+  --hg-edge: #c9c6c1;
+  --hg-edge: color-mix(in srgb, var(--color-fg) 24%, transparent);
+  --hg-zebra: color-mix(in srgb, var(--color-fg) 4%, transparent);
+  --color-border-line: var(--hg-edge);
+  line-height: 1.55;
+}
+.hg-title { font-size: 2.6rem; letter-spacing: -0.015em; line-height: 1.1; }
+.hg-tagline { margin: 8px 0 0; font-size: 1.125rem; color: var(--color-fg-muted); max-width: 70ch; }
+.hg-lede { font-size: 1.0625rem; line-height: 1.55; max-width: 74ch; }
+.hg-flow { font-size: 1rem; line-height: 1.55; max-width: 82ch; margin-top: var(--cds-gap-md); }
+
+/* one sticky block: switching page never needs a scroll back to the top */
+.hg-sticky { position: sticky; top: 0; z-index: 5; background: var(--color-bg);
+  padding: 8px 0 0; border-bottom: 1px solid var(--color-border-line);
+  box-shadow: 0 12px 16px -14px rgba(0, 0, 0, 0.45); }
+.hg-filters { position: static; border-bottom: none; }
+
+.hg-tabs { gap: 8px; }
+.hg-tab { padding: 10px 14px; border-radius: 10px; gap: 1px; }
+.hg-tab b { font-size: 0.9375rem; }
+.hg-tab span { font-size: 0.8125rem; line-height: 1.35; }
+.hg-tab[aria-selected="true"] { background: var(--color-fg); color: var(--color-bg);
+  border-color: var(--color-fg); box-shadow: none; }
+.hg-tab[aria-selected="true"] span { color: var(--color-bg); opacity: 0.8; }
+
+.hg-page { gap: 48px; }
+.hg-section > h2 { margin-bottom: 8px; letter-spacing: -0.01em; }
+.hg-section > p { font-size: 1.0625rem; max-width: 76ch; }
+.hg-card, .hg-kpi { border-radius: 12px; }
+.hg-card h3 { font-size: 1.0625rem; }
+.hg-card .hg-sub { font-size: 0.9375rem; margin-bottom: 14px; line-height: 1.5; }
+.hg-route p { font-size: 0.9375rem; line-height: 1.5; }
+.hg-notes p, .hg-notes li { font-size: 1rem; line-height: 1.6; }
+.hg-flowwrap { margin-top: var(--cds-gap-md); }
+.hg-flowwrap summary { cursor: pointer; font-size: 1rem; color: var(--color-fg-muted); width: fit-content; }
+.hg-flowwrap summary:hover { color: var(--color-fg); }
+.hg-flowwrap .hg-flow { margin-top: var(--cds-gap-sm); }
+
+/* labels wrap to one or two lines, which left the numbers on different
+   baselines across the row; reserving two lines lines them all up */
+.hg-kpi-label { min-height: 3.1em; }
+
+/* tables carry most of the detail, so they get the biggest lift */
+.hg-tablewrap { max-height: 640px; }
+.hg-table { font-size: 0.9375rem; }
+.hg-table th { padding: 10px 12px; }
+.hg-table td { padding: 9px 12px; }
+.hg-table tbody tr:nth-child(even) { background: var(--hg-zebra); }
+
+.hg :focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; border-radius: 4px; }
+@media print { .hg-sticky { position: static; box-shadow: none; border-bottom: none; } }
 @media print {
   .hg-filters { position: static; }
   .hg-tablewrap { max-height: none; }
@@ -106,10 +168,14 @@
   <div class="hgx-err" id="hgx-error" role="alert"></div>
 <div class="hg">
 <header id="top">
-    <h1 class="hg-title">Human Genome Explorer</h1>
+    <h1 class="hg-title">Makeable</h1>
+    <p class="hg-tagline">From disease mechanism to whether you could actually build the protein — and in which host.</p>
     <p class="hg-lede" id="takeaway">Of <b data-draw="k_genes" data-source="kpis" data-field="genes" data-row="0">—</b> protein-coding genes, <b data-draw="k_elev" data-source="kpis" data-field="elevated" data-row="0">—</b> (<b data-draw="k_elev_pct" data-source="kpis" data-field="elevated_pct" data-row="0">—</b>%) are expressed at elevated levels in at least one tissue. The <b data-draw="k_top1" data-source="kpis" data-field="top_system" data-row="0">—</b> (<b data-draw="k_top1n" data-source="kpis" data-field="top_system_genes" data-row="0">—</b>) and <b data-draw="k_top2" data-source="kpis" data-field="second_system" data-row="0">—</b> (<b data-draw="k_top2n" data-source="kpis" data-field="second_system_genes" data-row="0">—</b>) organ systems carry the most tissue-elevated genes.</p>
+  <details class="hg-flowwrap"><summary>How the five pages fit together</summary>
+    <p class="hg-flow" id="flow">One filter set, five views of it. <b>Genome</b> is the catalogue. <b>Disease genetics</b> names a disease’s genes and the evidence behind each. <b>Pathways</b> asks which cascades those genes converge on. <b>Expression &amp; manufacturability</b> says whether those proteins can be made. <b>Safety &amp; tractability</b> says whether they are worth hitting. The usual path runs 2 → 5 to turn a gene list into a handful of mechanisms, then 4 → 3 on the genes of whichever mechanism you pick; 2 → 1 instead to see where they are expressed. Whatever you filter on one page holds on the others, and the bar below always shows what is in force.</p></details>
   </header>
 
+  <div class="hg-sticky">
   <nav class="hg-tabs" id="tabs" role="tablist" aria-label="Pages">
     <button class="hg-tab" id="tab-genome" type="button" role="tab" data-page="page-genome" aria-controls="page-genome" aria-selected="true"><b>1 · Genome</b><span>What every gene is and does — organ, function, location, chromosome</span></button>
     <button class="hg-tab" id="tab-disease" type="button" role="tab" data-page="page-disease" aria-controls="page-disease" aria-selected="false"><b>2 · Disease genetics</b><span>Which genes drive a disease, and on what kind of evidence</span></button>
@@ -118,8 +184,6 @@
     <button class="hg-tab" id="tab-pathway" type="button" role="tab" data-page="page-pathway" aria-controls="page-pathway" aria-selected="false"><b>5 &middot; Pathways</b><span>Which cascades a disease&rsquo;s genes converge on, and how strongly</span></button>
   </nav>
 
-  <p class="hg-flow" id="flow">One filter set, five views of it. <b>Genome</b> is the catalogue. <b>Disease genetics</b> names a disease&rsquo;s genes and the evidence behind each. <b>Pathways</b> asks which cascades those genes converge on. <b>Expression &amp; manufacturability</b> says whether those proteins can be made. <b>Safety &amp; tractability</b> says whether they are worth hitting. The usual path runs 2 &rarr; 5 to turn a gene list into a handful of mechanisms, then 4 &rarr; 3 on the genes of whichever mechanism you pick; 2 &rarr; 1 instead to see where they are expressed. Whatever you filter on one page holds on the others, and the bar below always shows what is in force.</p>
-
 <div class="hg-filters" id="filters">
     <input class="hg-search" id="hg-search" type="search" placeholder="Search a gene symbol, name or family (e.g. INS, kinase, solute carrier)" aria-label="Search genes">
     <span class="hg-count"><b data-draw="matches" data-source="match_count">—</b> genes match</span>
@@ -127,6 +191,7 @@
     <div class="hg-chips" data-draw="chips" aria-label="Active filters"></div>
     <p class="hg-hint">These filters are shared by all five pages. Click any bar to filter every chart everywhere; click it again to remove the filter. Each chart counts the genes that pass all the <em>other</em> filters.</p>
     <div class="hg-setbanner" data-draw="setbanner"></div>
+  </div>
   </div>
 
   <section class="hg-page" id="page-genome" role="tabpanel" aria-labelledby="tab-genome">

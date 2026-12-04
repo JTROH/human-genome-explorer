@@ -24,8 +24,8 @@ HEAD = '''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Human Genome Explorer</title>
-<meta name="description" content="Every human protein-coding gene classified by organ, function and cellular location, with disease genetics and pathway enrichment from Open Targets and Reactome, and an expression/manufacturability read from UniProt sequence features.">
+<title>Makeable</title>
+<meta name="description" content="From disease mechanism to whether you could actually build the protein. Gene annotation from HPA and UniProt, disease genetics and pathway enrichment from Open Targets and Reactome, and an expression feasibility read per host.">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="theme.css">
 '''
