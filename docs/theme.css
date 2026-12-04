@@ -1,0 +1,111 @@
+/* Theme tokens for the standalone build.
+   The dashboard runtime inside Claude supplies these as part of its own design system;
+   on a static page they have to be declared. Chart hues come from the validated
+   reference palette: categorical slots in documented order (adjacent-pair CVD and
+   normal-vision gates pass in both modes), fixed status colours, and a deliberate
+   neutral for "no evidence". Series colours are var() strings so dark mode follows
+   the token, exactly as the hosted version behaves. */
+:root {
+  color-scheme: light;
+  --color-bg: #f9f9f9;
+  --color-panel: #ffffff;
+  --color-fg: #191919;
+  --color-fg-muted: #666666;
+  --color-border-line: #e7e7e7;
+  --color-ok: #0aac23;
+  --color-warn: #fbb315;
+  --color-bad: #dc3c3d;
+
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+
+  --cds-chart-muted: #c2c2c2;
+  --cds-chart-grid: #e7e7e7;
+  --cds-chart-axis: #c2c2c2;
+  --cds-chart-reference: #c2c2c2;
+  --cds-chart-status-critical: #dc3c3d;
+  --cds-text-secondary: #666666;
+  --cds-surface-popover: #ffffff;
+  --cds-border: rgba(11, 11, 11, 0.12);
+  --cds-shadow-popover: 0 6px 24px rgba(11, 11, 11, 0.14);
+
+  --font-anthropic-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-anthropic-serif: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --cds-font-size-caption: 0.78rem;
+  --cds-font-size-body: 0.94rem;
+  --cds-font-size-heading: 1.25rem;
+  --cds-font-size-title: 1.9rem;
+  --cds-font-weight-medium: 600;
+
+  --cds-gap-xs: 4px;  --cds-gap-sm: 8px;  --cds-gap-md: 14px; --cds-gap-lg: 20px; --cds-gap-xl: 32px;
+  --cds-pad-sm: 8px;  --cds-pad-md: 14px; --cds-pad-lg: 18px; --cds-pad-xl: 26px;
+  --cds-radius: 10px;
+  --cds-dur-slow: 480ms;
+  --cds-ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --dash-gutter: 24px;
+}
+/* Dark steps are chosen for the dark surface, not an automatic flip. */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --color-bg: #0b0b0b;
+    --color-panel: #191919;
+    --color-fg: #efefef;
+    --color-fg-muted: #9c9c9c;
+    --color-border-line: #303030;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b;
+    --cds-chart-muted: #787878;
+    --cds-chart-grid: #303030;
+    --cds-chart-axis: #474747;
+    --cds-chart-reference: #474747;
+    --cds-text-secondary: #9c9c9c;
+    --cds-surface-popover: #191919;
+    --cds-border: rgba(255, 255, 255, 0.14);
+    --cds-shadow-popover: 0 6px 24px rgba(0, 0, 0, 0.5);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #0b0b0b; --color-panel: #191919; --color-fg: #efefef; --color-fg-muted: #9c9c9c;
+  --color-border-line: #303030;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b;
+  --cds-chart-muted: #787878; --cds-chart-grid: #303030; --cds-chart-axis: #474747; --cds-chart-reference: #474747;
+  --cds-text-secondary: #9c9c9c; --cds-surface-popover: #191919;
+  --cds-border: rgba(255, 255, 255, 0.14); --cds-shadow-popover: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+html, body { margin: 0; padding: 0; background: var(--color-bg); color: var(--color-fg); }
+body { font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-body); line-height: 1.5; }
+#dash-root { max-width: 1400px; margin: 0 auto; padding: var(--dash-gutter); }
+@media (max-width: 600px) { :root { --dash-gutter: 12px; } }
+
+/* The host marks a not-yet-loaded element with this class; the drawings add and
+   remove it themselves, so only the placeholder look is needed here. */
+.dash-skeleton { position: relative; min-height: 1.2em; border-radius: 6px; background: linear-gradient(90deg, var(--color-border-line) 25%, var(--color-panel) 50%, var(--color-border-line) 75%); background-size: 200% 100%; }
+.dash-skeleton > * { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) { .dash-skeleton { animation: dash-shimmer 1.4s linear infinite; } }
+@keyframes dash-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.dash-select { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background-color: var(--color-panel);
+  border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 6px 28px 6px 10px; max-width: 100%;
+  appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 11px; }
+.dash-select:focus-visible, .hg-tab:focus-visible, .hg-btn:focus-visible, .hg-chip:focus-visible, .hg-search:focus-visible,
+.hg-genebtn:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
+.hgx-bar { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: baseline; justify-content: space-between;
+  margin: 0 0 var(--cds-gap-lg); padding-bottom: var(--cds-gap-sm); border-bottom: 1px solid var(--color-border-line); }
+.hgx-bar p { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.hgx-bar a { color: inherit; }
+.hgx-err { margin: var(--cds-gap-md) 0; padding: var(--cds-pad-md); border: 1px solid var(--color-bad);
+  border-radius: var(--cds-radius); color: var(--color-fg); font-size: var(--cds-font-size-body); }
+.hgx-err:empty { display: none; }
+
+/* The page's own `.hg-page { display: flex }` out-specifies the UA rule for the
+   hidden attribute, so without this every section stacks. The artifact host has
+   its own reset for this; a bare document does not. The print block's
+   `!important` still wins, so printing keeps showing all four pages. */
+.hg-page[hidden] { display: none; }

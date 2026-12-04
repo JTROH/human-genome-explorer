@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Human Genome Explorer</title>
+<meta name="description" content="Every human protein-coding gene classified by organ, function and cellular location, with disease genetics from Open Targets and an expression/manufacturability read from UniProt sequence features.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="theme.css">
+<style>
+.hg { display: flex; flex-direction: column; gap: var(--cds-gap-xl); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+.hg-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.hg-lede { margin: var(--cds-gap-sm) 0 0; color: var(--color-fg-muted); max-width: 70ch; }
+.hg-lede b { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
+.hg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--cds-gap-md); }
+.hg-kpi, .hg-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+.hg-kpi-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0; }
+.hg-kpi-num { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; margin: var(--cds-gap-xs) 0; min-height: 1.2em; }
+.hg-kpi-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0; }
+.hg-filters { position: sticky; top: 0; z-index: 3; background: var(--color-bg); padding: var(--cds-pad-sm) 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-sm); border-bottom: 1px solid var(--color-border-line); }
+.hg-search { flex: 1 1 220px; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-panel); color: var(--color-fg); }
+.hg-count { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); white-space: nowrap; }
+.hg-count b { color: var(--color-fg); font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); }
+.hg-chips { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); flex-basis: 100%; }
+.hg-chips:empty { display: none; }
+.hg-chip, .hg-btn { font: inherit; font-size: var(--cds-font-size-caption); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 3px 10px; background: var(--color-panel); color: var(--color-fg); cursor: pointer; }
+.hg-chip:hover, .hg-btn:hover { border-color: var(--color-fg-muted); }
+.hg-hint { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0; flex-basis: 100%; }
+.hg-section h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.hg-section > p { margin: 0 0 var(--cds-gap-md); color: var(--color-fg-muted); font-size: var(--cds-font-size-body); max-width: 75ch; }
+.hg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--cds-gap-md); }
+.hg-wide { grid-column: 1 / -1; }
+.hg-card h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0; }
+.hg-card .hg-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 2px 0 var(--cds-gap-sm); }
+.hg-chart { position: relative; min-height: 160px; }
+.hg-chart svg { display: block; overflow: visible; }
+.hg-chart text { font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-caption); fill: var(--cds-text-secondary); }
+.hg-chart .hg-val { fill: var(--color-fg); font-variant-numeric: tabular-nums; }
+.hg-chart .hg-row:focus { outline: none; }
+.hg-chart .hg-row:focus .hg-hit { stroke: var(--cds-chart-axis); }
+.hg-chart .hg-row:hover .hg-lbl, .hg-chart .hg-row.is-picked .hg-lbl { fill: var(--color-fg); }
+.hg-chart .domain, .hg-chart .tick line { stroke: var(--cds-chart-grid); }
+.hg-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 9px; font-size: var(--cds-font-size-caption); color: var(--color-fg); white-space: nowrap; z-index: 4; }
+.hg-tip span { color: var(--cds-text-secondary); display: block; }
+.hg-empty, .hg-fail { color: var(--color-fg-muted); font-size: var(--cds-font-size-body); margin: var(--cds-gap-md) 0; }
+.hg-fail { color: var(--color-bad); }
+.hg-tablewrap { overflow: auto; max-height: 560px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
+.hg-table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); }
+.hg-table th { position: sticky; top: 0; background: var(--color-panel); text-align: left; font-weight: var(--cds-font-weight-medium); padding: 8px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.hg-table td { padding: 6px 10px; border-bottom: 1px solid var(--color-border-line); vertical-align: top; }
+.hg-table td:first-child { font-weight: var(--cds-font-weight-medium); white-space: nowrap; }
+.hg-table td:nth-child(2) { min-width: 180px; }
+.hg-table a { color: inherit; }
+.hg-tablenote { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-sm) 0 0; }
+.hg-notes summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
+.hg-notes p, .hg-notes li { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); max-width: 80ch; }
+.hg-routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--cds-gap-md); margin-bottom: var(--cds-gap-md); }
+.hg-route { border-left: 3px solid var(--color-border-line); padding: 0 0 0 var(--cds-pad-md); }
+.hg-route h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0 0 4px; }
+.hg-route p { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.hg-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: center; margin: 0 0 var(--cds-gap-sm); }
+.hg-controls label { display: flex; align-items: center; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-body); color: var(--color-fg-muted); }
+.hg-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-sm) 0 0; max-width: 85ch; }
+.hg-heat td.hg-score { text-align: center; font-variant-numeric: tabular-nums; min-width: 52px; }
+.hg-heat th.hg-scorehead { text-align: center; white-space: normal; min-width: 64px; }
+.hg-genebtn { font: inherit; font-weight: var(--cds-font-weight-medium); background: none; border: none; padding: 0; color: var(--color-fg); text-decoration: underline dotted; cursor: pointer; }
+.hg-cat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hg-cat i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.hg-dzfoot { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center; margin-top: var(--cds-gap-sm); }
+.hg-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); margin-top: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.hg-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hg-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.hg-num td.hg-n { text-align: right; font-variant-numeric: tabular-nums; }
+.hg-num th.hg-nh { text-align: right; }
+.hg-verdict { white-space: nowrap; }
+.hg-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: var(--cds-gap-sm); }
+.hg-tab { font: inherit; text-align: left; cursor: pointer; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+  background: var(--color-panel); color: var(--color-fg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); }
+.hg-tab b { font-weight: var(--cds-font-weight-medium); }
+.hg-tab span { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.hg-tab:hover { border-color: var(--color-fg-muted); }
+.hg-tab[aria-selected="true"] { border-color: var(--color-fg); box-shadow: inset 0 0 0 1px var(--color-fg); }
+.hg-flow { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0; max-width: 95ch; }
+.hg-page { display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
+.hg-pagetitle { display: none; }
+.hg-setbanner { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center; flex-basis: 100%;
+  padding: var(--cds-pad-sm) var(--cds-pad-md); background: var(--color-panel); border: 1px solid var(--color-fg-muted);
+  border-radius: var(--cds-radius); font-size: var(--cds-font-size-caption); }
+.hg-setbanner:empty { display: none; }
+@media print {
+  .hg-filters { position: static; }
+  .hg-tablewrap { max-height: none; }
+  .hg-tabs, .hg-flow, .hg-setbanner { display: none; }
+  .hg-page[hidden] { display: flex !important; }
+  .hg-pagetitle { display: block; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+  #page-disease, #page-mfg { break-before: page; }
+}
+</style>
+</head>
+<body>
+<div id="dash-root">
+  <div class="hgx-bar">
+    <p>Standalone build. Gene annotation from the <a href="https://www.proteinatlas.org" rel="noopener">Human Protein Atlas</a> v26 (CC BY 4.0) and <a href="https://www.uniprot.org" rel="noopener">UniProt</a> (CC BY 4.0); gene names from <a href="https://www.genenames.org" rel="noopener">HGNC</a>; disease and target evidence queried live from <a href="https://platform.opentargets.org" rel="noopener">Open Targets</a>. <a href="https://github.com/JTROH/human-genome-explorer" rel="noopener">Source, method and caveats on GitHub</a>.</p>
+    <button class="hg-btn" id="hgx-theme" type="button" aria-pressed="false">Light / dark</button>
+  </div>
+  <div class="hgx-err" id="hgx-error" role="alert"></div>
+<div class="hg">
+<header id="top">
+    <h1 class="hg-title">Human Genome Explorer</h1>
+    <p class="hg-lede" id="takeaway">Of <b data-draw="k_genes" data-source="kpis" data-field="genes" data-row="0">—</b> protein-coding genes, <b data-draw="k_elev" data-source="kpis" data-field="elevated" data-row="0">—</b> (<b data-draw="k_elev_pct" data-source="kpis" data-field="elevated_pct" data-row="0">—</b>%) are expressed at elevated levels in at least one tissue. The <b data-draw="k_top1" data-source="kpis" data-field="top_system" data-row="0">—</b> (<b data-draw="k_top1n" data-source="kpis" data-field="top_system_genes" data-row="0">—</b>) and <b data-draw="k_top2" data-source="kpis" data-field="second_system" data-row="0">—</b> (<b data-draw="k_top2n" data-source="kpis" data-field="second_system_genes" data-row="0">—</b>) organ systems carry the most tissue-elevated genes.</p>
+  </header>
+
+  <nav class="hg-tabs" id="tabs" role="tablist" aria-label="Pages">
+    <button class="hg-tab" id="tab-genome" type="button" role="tab" data-page="page-genome" aria-controls="page-genome" aria-selected="true"><b>1 · Genome</b><span>What every gene is and does — organ, function, location, chromosome</span></button>
+    <button class="hg-tab" id="tab-disease" type="button" role="tab" data-page="page-disease" aria-controls="page-disease" aria-selected="false"><b>2 · Disease genetics</b><span>Which genes drive a disease, and on what kind of evidence</span></button>
+    <button class="hg-tab" id="tab-mfg" type="button" role="tab" data-page="page-mfg" aria-controls="page-mfg" aria-selected="false"><b>3 · Expression &amp; manufacturability</b><span>Whether you could make the protein, and in which host</span></button>
+    <button class="hg-tab" id="tab-tract" type="button" role="tab" data-page="page-tract" aria-controls="page-tract" aria-selected="false"><b>4 · Safety &amp; tractability</b><span>Whether the target is drugged, reachable, and safe to hit</span></button>
+  </nav>
+
+  <p class="hg-flow" id="flow">One filter set, four views of it. <b>Genome</b> is the catalogue. <b>Disease genetics</b> names a disease’s genes and the evidence behind each. <b>Expression &amp; manufacturability</b> says whether those proteins can be made. <b>Safety &amp; tractability</b> says whether they are worth hitting. The usual path runs 2 → 4 → 3: pick a disease, check which of its targets are already drugged and what they cost in toxicity, then ask whether you could make them; 2 → 1 instead to see where they are expressed. Whatever you filter on one page holds on the others, and the bar below always shows what is in force.</p>
+
+<div class="hg-filters" id="filters">
+    <input class="hg-search" id="hg-search" type="search" placeholder="Search a gene symbol, name or family (e.g. INS, kinase, solute carrier)" aria-label="Search genes">
+    <span class="hg-count"><b data-draw="matches" data-source="match_count">—</b> genes match</span>
+    <button class="hg-btn" id="hg-clear" type="button" hidden>Clear all filters</button>
+    <div class="hg-chips" data-draw="chips" aria-label="Active filters"></div>
+    <p class="hg-hint">These filters are shared by all three pages. Click any bar to filter every chart everywhere; click it again to remove the filter. Each chart counts the genes that pass all the <em>other</em> filters.</p>
+    <div class="hg-setbanner" data-draw="setbanner"></div>
+  </div>
+
+  <section class="hg-page" id="page-genome" role="tabpanel" aria-labelledby="tab-genome">
+    <h2 class="hg-pagetitle">1 · Genome</h2>
+<div class="hg-kpis" id="kpis">
+    <div class="hg-kpi" id="kpi-loci"><p class="hg-kpi-label">HGNC approved loci</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_loci" data-source="loci_totals" data-field="all" data-row="0"></p><p class="hg-kpi-note">All named genes, RNAs and pseudogenes</p></div>
+    <div class="hg-kpi" id="kpi-pc"><p class="hg-kpi-label">Protein-coding genes</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_genes" data-source="kpis" data-field="genes" data-row="0"></p><p class="hg-kpi-note">Ensembl set in HPA; HGNC names <span data-draw="kv_pc_hgnc" data-source="loci_totals" data-field="protein_coding" data-row="0">—</span></p></div>
+    <div class="hg-kpi" id="kpi-ncrna"><p class="hg-kpi-label">Non-coding RNA genes</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_ncrna" data-source="loci_totals" data-field="ncrna" data-row="0"></p><p class="hg-kpi-note">lncRNA, miRNA, tRNA, snoRNA…</p></div>
+    <div class="hg-kpi" id="kpi-pseudo"><p class="hg-kpi-label">Pseudogenes</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_pseudo" data-source="loci_totals" data-field="pseudogene" data-row="0"></p><p class="hg-kpi-note">HGNC locus group</p></div>
+    <div class="hg-kpi" id="kpi-enriched"><p class="hg-kpi-label">Tissue-enriched genes</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_enriched" data-source="kpis" data-field="enriched" data-row="0"></p><p class="hg-kpi-note">≥4× higher in one tissue than any other</p></div>
+    <div class="hg-kpi" id="kpi-disease"><p class="hg-kpi-label">Disease-variant genes</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_disease" data-source="kpis" data-field="disease_variant" data-row="0"></p><p class="hg-kpi-note">UniProt “Disease variant” keyword</p></div>
+    <div class="hg-kpi" id="kpi-fda"><p class="hg-kpi-label">FDA-approved drug targets</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_fda" data-source="kpis" data-field="fda" data-row="0"></p><p class="hg-kpi-note">HPA protein class</p></div>
+    <div class="hg-kpi" id="kpi-secreted"><p class="hg-kpi-label">Secreted proteins</p><p class="hg-kpi-num dash-skeleton" data-draw="kv_secreted" data-source="kpis" data-field="secreted" data-row="0"></p><p class="hg-kpi-note">HPA secretome annotation</p></div>
+  </div>
+<section class="hg-section" id="organs">
+    <h2>By organ and tissue</h2>
+    <p>Genes whose RNA level in a tissue is at least four times higher than elsewhere (HPA “elevated”: tissue enriched, group enriched or tissue enhanced), grouped into organ systems. A gene elevated in several tissues counts once in each.</p>
+    <div class="hg-grid">
+      <div class="hg-card" id="card-system"><h3>Organ systems</h3><p class="hg-sub">Genes elevated in any tissue of the system</p><div class="hg-chart dash-skeleton" data-draw="c_system" data-source="f_system"></div></div>
+      <div class="hg-card" id="card-spec"><h3>Tissue specificity</h3><p class="hg-sub">HPA RNA tissue specificity category</p><div class="hg-chart dash-skeleton" data-draw="c_spec" data-source="f_spec"></div></div>
+      <div class="hg-card hg-wide" id="card-tissue"><h3>Tissues</h3><p class="hg-sub">Genes elevated in each of 37 HPA consensus tissues</p><div class="hg-chart dash-skeleton" data-draw="c_tissue" data-source="f_tissue"></div></div>
+    </div>
+  </section>
+<section class="hg-section" id="function">
+    <h2>By function</h2>
+    <p>Protein classes from the Human Protein Atlas, and molecular-function and biological-process keywords curated by UniProt. Genes can carry several labels, so bars do not sum to the gene count.</p>
+    <div class="hg-grid">
+      <div class="hg-card" id="card-pclass"><h3>Protein class</h3><p class="hg-sub">HPA functional and clinical classes</p><div class="hg-chart dash-skeleton" data-draw="c_pclass" data-source="f_pclass"></div></div>
+      <div class="hg-card" id="card-mf"><h3>Molecular function</h3><p class="hg-sub">Top 25 UniProt keywords</p><div class="hg-chart dash-skeleton" data-draw="c_mf" data-source="f_mf"></div></div>
+      <div class="hg-card" id="card-bp"><h3>Biological process</h3><p class="hg-sub">Top 25 UniProt keywords</p><div class="hg-chart dash-skeleton" data-draw="c_bp" data-source="f_bp"></div></div>
+    </div>
+  </section>
+<section class="hg-section" id="location">
+    <h2>By cellular location and disease</h2>
+    <p>Where in the cell each protein mainly sits (HPA immunofluorescence), where secreted proteins go, and which genes UniProt links to disease.</p>
+    <div class="hg-grid">
+      <div class="hg-card" id="card-loc"><h3>Subcellular location</h3><p class="hg-sub">Top 20 main locations</p><div class="hg-chart dash-skeleton" data-draw="c_loc" data-source="f_loc"></div></div>
+      <div class="hg-card" id="card-secr"><h3>Secretome</h3><p class="hg-sub">Destination of secreted proteins</p><div class="hg-chart dash-skeleton" data-draw="c_secr" data-source="f_secr"></div></div>
+      <div class="hg-card" id="card-disease"><h3>Disease involvement</h3><p class="hg-sub">Top 20 UniProt disease keywords</p><div class="hg-chart dash-skeleton" data-draw="c_disease" data-source="f_disease"></div></div>
+    </div>
+  </section>
+<section class="hg-section" id="genome">
+    <h2>Across the genome</h2>
+    <p>Protein-coding genes per chromosome (responds to filters), and the make-up of all HGNC-approved loci.</p>
+    <div class="hg-grid">
+      <div class="hg-card hg-wide" id="card-chr"><h3>Chromosomes</h3><p class="hg-sub">Protein-coding genes per chromosome</p><div class="hg-chart dash-skeleton" data-draw="c_chr" data-source="f_chr"></div></div>
+      <div class="hg-card hg-wide" id="card-loci"><h3>All approved loci by type</h3><p class="hg-sub">Twelve largest HGNC locus types (not filtered)</p><div class="hg-chart dash-skeleton" data-draw="c_loci" data-source="loci"></div></div>
+    </div>
+  </section>
+<section class="hg-section" id="explorer">
+    <h2>Gene explorer</h2>
+    <p>Genes passing the current filters. When an organ or tissue is picked, tissue-enriched genes come first. Gene symbols link to the Human Protein Atlas entry.</p>
+    <div class="hg-tablewrap">
+      <table class="hg-table" data-source="gene_hits" data-row-key="gene" data-fetchpriority="low">
+        <thead><tr><th data-field="gene">Gene</th><th data-field="name">Description</th><th data-field="chr">Chr</th><th data-field="spec">Tissue specificity</th><th data-field="tissues">Elevated in</th><th data-field="pclass">Protein class</th><th data-field="loc">Location</th><th data-field="disease">Disease</th></tr></thead>
+        <tbody data-draw="table"></tbody>
+      </table>
+    </div>
+    <p class="hg-tablenote">Shows up to the first 200 matching genes; narrow the filters or search to find others.</p>
+  </section>
+<details class="hg-notes" id="notes">
+    <summary>About the data and the classification</summary>
+    <p>The Human Genome Project delivered the reference sequence; the gene catalogue built on it is maintained by HGNC (approved names and locus types) and Ensembl (gene models). Function, organ and location annotation here comes from the Human Protein Atlas (HPA) version 26, which annotates every Ensembl protein-coding gene and integrates UniProt keywords.</p>
+    <ul>
+      <li><b>Protein-coding counts differ by source.</b> HPA follows Ensembl’s protein-coding set; HGNC’s “gene with protein product” count is slightly smaller because some Ensembl models are not yet named or are readthrough/unplaced.</li>
+      <li><b>Tissue specificity</b> (HPA consensus RNA): tissue enriched = at least 4× higher in one tissue than in any other; group enriched = 4× higher in a group of 2–5 tissues; tissue enhanced = 4× higher in a tissue than the average of all others; low tissue specificity = none of these; not detected = below 1 nTPM everywhere.</li>
+      <li><b>Organ systems</b> are my grouping of HPA’s 37 tissues: Nervous (brain, retina, choroid plexus); Endocrine (pituitary, adrenal, parathyroid, thyroid); Male reproductive (testis, epididymis, prostate, seminal vesicle); Female reproductive (ovary, fallopian tube, cervix, vagina, endometrium, placenta, breast); Immune &amp; blood (lymphoid tissue, bone marrow); Digestive (liver, intestine, stomach, esophagus, tongue, salivary gland, pancreas, gallbladder); Muscular (skeletal and smooth muscle); Cardiovascular (heart muscle, blood vessel); Urinary (kidney, urinary bladder); Respiratory (lung); Skin; Adipose.</li>
+      <li><b>Protein class</b> omits HPA’s localisation predictions (intracellular/membrane/secreted) and its duplicate “Human disease related genes” class.</li>
+      <li>Molecular function, biological process and disease labels are UniProt keywords; roughly half of genes have at least one, so absence of a label is not evidence of absence of function.</li>
+    </ul>
+  </details>
+  </section>
+
+  <section class="hg-page" id="page-disease" role="tabpanel" aria-labelledby="tab-disease" hidden>
+    <h2 class="hg-pagetitle">2 · Disease genetics</h2>
+<section class="hg-section" id="disease">
+    <h2>Disease genetics</h2>
+    <p>Genes that Open Targets links to a disease, sorted by the kind of evidence behind each link. A gene can push someone toward disease in three different ways:</p>
+    <div class="hg-routes">
+      <div class="hg-route" id="route-inherited"><h3>Inherited, large effect</h3><p>A single damaging variant passed down in a family is enough to raise risk sharply, as BRCA1 or BRCA2 do for breast cancer, or TREX1 and C1q for rare single-gene forms of lupus. Evidence: curated clinical gene panels (Genomics England PanelApp, ClinGen, Orphanet, Gene2Phenotype), ClinVar, and rare-variant burden tests.</p></div>
+      <div class="hg-route" id="route-gwas"><h3>Common variants, small effects</h3><p>Many common variants each nudge risk a little and add up. This is how most inherited risk of autoimmune disease works, and some of breast cancer’s. Evidence: fine-mapped genome-wide association (GWAS) signals assigned to the gene.</p></div>
+      <div class="hg-route" id="route-somatic"><h3>Acquired in the tumor</h3><p>Mutations that arise in breast cells during life and drive the cancer, such as PIK3CA. They are not inherited. Evidence: Cancer Gene Census, IntOGen and somatic ClinVar records.</p></div>
+    </div>
+    <div class="hg-controls">
+      <label for="dz-disease">Disease
+        <select class="dash-select" id="dz-disease" aria-label="Disease">
+          <optgroup label="Cancers — solid tumours">
+            <option value="MONDO_0007254">Breast cancer</option>
+            <option value="MONDO_0001187">Bladder cancer</option>
+            <option value="MONDO_0002974">Cervical cancer</option>
+            <option value="MONDO_0005575">Colorectal cancer</option>
+            <option value="MONDO_0011962">Endometrial cancer</option>
+            <option value="MONDO_0019086">Esophageal carcinoma</option>
+            <option value="MONDO_0001056">Gastric cancer</option>
+            <option value="MONDO_0018177">Glioblastoma</option>
+            <option value="MONDO_0010150">Head and neck squamous cell carcinoma</option>
+            <option value="MONDO_0007256">Hepatocellular carcinoma</option>
+            <option value="MONDO_0005061">Lung adenocarcinoma</option>
+            <option value="MONDO_0005233">Lung carcinoma, non-small cell (NSCLC)</option>
+            <option value="MONDO_0008433">Lung carcinoma, small cell (SCLC)</option>
+            <option value="MONDO_0005105">Melanoma</option>
+            <option value="MONDO_0005072">Neuroblastoma</option>
+            <option value="MONDO_0009807">Osteosarcoma</option>
+            <option value="MONDO_0008170">Ovarian cancer</option>
+            <option value="MONDO_0009831">Pancreatic cancer</option>
+            <option value="MONDO_0005192">Pancreatic carcinoma, exocrine (PDAC)</option>
+            <option value="MONDO_0008315">Prostate cancer</option>
+            <option value="MONDO_0005086">Renal cell carcinoma</option>
+            <option value="MONDO_0015075">Thyroid gland carcinoma</option>
+          </optgroup>
+          <optgroup label="Cancers — blood">
+            <option value="MONDO_0004967">Acute lymphoblastic leukemia</option>
+            <option value="MONDO_0018874">Acute myeloid leukemia</option>
+            <option value="MONDO_0004948">Chronic lymphocytic leukemia, B-cell</option>
+            <option value="MONDO_0018905">Diffuse large B-cell lymphoma</option>
+            <option value="MONDO_0009693">Multiple myeloma</option>
+          </optgroup>
+          <optgroup label="Cancer predisposition">
+            <option value="MONDO_0003582">Hereditary breast–ovarian cancer syndrome</option>
+            <option value="MONDO_0005835">Lynch syndrome</option>
+          </optgroup>
+          <optgroup label="Immune &amp; inflammatory">
+            <option value="MONDO_0007179">Autoimmune disease (all)</option>
+            <option value="MONDO_0005340">Alopecia areata</option>
+            <option value="MONDO_0005306">Ankylosing spondylitis</option>
+            <option value="MONDO_0004979">Asthma</option>
+            <option value="MONDO_0004980">Atopic eczema</option>
+            <option value="MONDO_0005623">Autoimmune thyroid disease</option>
+            <option value="MONDO_0005130">Celiac disease</option>
+            <option value="MONDO_0005011">Crohn disease</option>
+            <option value="MONDO_0006559">Hidradenitis suppurativa</option>
+            <option value="MONDO_0005342">IgA nephropathy</option>
+            <option value="MONDO_0005265">Inflammatory bowel disease</option>
+            <option value="MONDO_0009688">Myasthenia gravis</option>
+            <option value="MONDO_0005083">Psoriasis</option>
+            <option value="MONDO_0008383">Rheumatoid arthritis</option>
+            <option value="MONDO_0010030">Sjögren syndrome</option>
+            <option value="MONDO_0007915">Systemic lupus erythematosus</option>
+            <option value="MONDO_0005100">Systemic sclerosis</option>
+            <option value="MONDO_0005147">Type 1 diabetes</option>
+            <option value="MONDO_0005101">Ulcerative colitis</option>
+            <option value="MONDO_0008661">Vitiligo</option>
+          </optgroup>
+          <optgroup label="Neurological &amp; psychiatric">
+            <option value="MONDO_0004975">Alzheimer disease</option>
+            <option value="MONDO_0004976">Amyotrophic lateral sclerosis</option>
+            <option value="MONDO_0005258">Autism spectrum disorder</option>
+            <option value="MONDO_0004985">Bipolar disorder</option>
+            <option value="MONDO_0015626">Charcot-Marie-Tooth disease</option>
+            <option value="MONDO_0005027">Epilepsy</option>
+            <option value="MONDO_0017276">Frontotemporal dementia</option>
+            <option value="MONDO_0007739">Huntington disease</option>
+            <option value="MONDO_0002009">Major depressive disorder</option>
+            <option value="MONDO_0005277">Migraine</option>
+            <option value="MONDO_0005314">Multiple sclerosis, relapsing-remitting</option>
+            <option value="MONDO_0005180">Parkinson disease</option>
+            <option value="MONDO_0005090">Schizophrenia</option>
+            <option value="MONDO_0001516">Spinal muscular atrophy</option>
+          </optgroup>
+          <optgroup label="Cardiovascular">
+            <option value="MONDO_0005350">Abdominal aortic aneurysm</option>
+            <option value="MONDO_0004981">Atrial fibrillation</option>
+            <option value="MONDO_0005010">Coronary artery disease</option>
+            <option value="MONDO_0005021">Cardiomyopathy, dilated</option>
+            <option value="MONDO_0005045">Cardiomyopathy, hypertrophic</option>
+            <option value="MONDO_0001134">Essential hypertension</option>
+            <option value="MONDO_0005252">Heart failure</option>
+            <option value="MONDO_0005068">Myocardial infarction</option>
+            <option value="MONDO_0015924">Pulmonary arterial hypertension</option>
+            <option value="MONDO_0005098">Stroke</option>
+            <option value="MONDO_0005399">Venous thromboembolism</option>
+          </optgroup>
+          <optgroup label="Inherited &amp; metabolic">
+            <option value="MONDO_0019402">Beta-thalassemia</option>
+            <option value="MONDO_0009061">Cystic fibrosis</option>
+            <option value="MONDO_0010679">Duchenne muscular dystrophy</option>
+            <option value="MONDO_0010526">Fabry disease</option>
+            <option value="MONDO_0005439">Familial hypercholesterolemia</option>
+            <option value="MONDO_0018150">Gaucher disease</option>
+            <option value="MONDO_0010602">Hemophilia A</option>
+            <option value="MONDO_0007947">Marfan syndrome</option>
+            <option value="MONDO_0009861">Phenylketonuria</option>
+            <option value="MONDO_0011382">Sickle cell disease</option>
+          </optgroup>
+          <optgroup label="Metabolic &amp; endocrine">
+            <option value="MONDO_0005393">Gout</option>
+            <option value="EFO_1001248">Non-alcoholic fatty liver disease</option>
+            <option value="MONDO_0011122">Obesity</option>
+            <option value="MONDO_0005298">Osteoporosis</option>
+            <option value="MONDO_0008487">Polycystic ovary syndrome</option>
+            <option value="MONDO_0005148">Type 2 diabetes</option>
+          </optgroup>
+          <optgroup label="Respiratory, renal &amp; sensory">
+            <option value="MONDO_0005150">Age-related macular degeneration</option>
+            <option value="MONDO_0005300">Chronic kidney disease</option>
+            <option value="MONDO_0005002">Chronic obstructive pulmonary disease</option>
+            <option value="MONDO_0005041">Glaucoma</option>
+            <option value="EFO_0000768">Idiopathic pulmonary fibrosis</option>
+            <option value="MONDO_0020678">Sensorineural hearing loss</option>
+          </optgroup>
+          <optgroup label="Infection &amp; vaccine targets">
+            <option value="MONDO_0100096">COVID-19</option>
+            <option value="MONDO_0005344">Hepatitis B virus infection</option>
+            <option value="MONDO_0005109">HIV infection</option>
+            <option value="EFO_0007411">Influenza (Orthomyxoviridae)</option>
+            <option value="MONDO_0005136">Malaria</option>
+            <option value="MONDO_0001577">Respiratory syncytial virus infection</option>
+            <option value="MONDO_0018076">Tuberculosis</option>
+          </optgroup>
+        </select>
+      </label>
+      <label for="dz-rank">Rank by
+        <select class="dash-select" id="dz-rank" aria-label="Rank genes by">
+          <option value="overall">Overall association</option>
+          <option value="genetic">Genetic evidence only</option>
+        </select>
+      </label>
+    </div>
+    <p class="hg-lede" id="dz-takeaway">Open Targets links <b data-draw="dz_linked" data-source="dz_summary" data-field="linked_genes" data-row="0">—</b> genes to <b data-draw="dz_name" data-source="dz_summary" data-field="disease" data-row="0">—</b>. Of the <b data-draw="dz_examined" data-source="dz_summary" data-field="examined" data-row="0">—</b> with the strongest evidence, <b data-draw="dz_curated" data-source="dz_summary" data-field="inherited" data-row="0">—</b> have inherited-variant evidence (curated panels or rare-variant burden), <b data-draw="dz_gwas" data-source="dz_summary" data-field="gwas" data-row="0">—</b> more rest mainly on common-variant (GWAS) signals, and <b data-draw="dz_somatic" data-source="dz_summary" data-field="somatic" data-row="0">—</b> mainly on mutations acquired in tumors.</p>
+    <div class="hg-grid">
+      <div class="hg-card" id="card-dzcat"><h3>Genes by main evidence route</h3><p class="hg-sub">Click a route to list only its genes</p><div class="hg-chart dash-skeleton" data-draw="c_dzcat" data-source="dz_cats"></div></div>
+      <div class="hg-card hg-wide" id="card-dzheat">
+        <h3>Evidence by gene</h3>
+        <p class="hg-sub">Open Targets scores, 0 to 1 (darker = stronger). Click a gene to look it up in the gene explorer on the Genome page.</p>
+        <div class="hg-tablewrap">
+          <table class="hg-table hg-heat" data-source="dz_shown" data-row-key="gene">
+            <thead><tr><th data-field="gene">Gene</th><th data-field="category">Main route</th><th class="hg-scorehead" data-field="curated">Curated panels</th><th class="hg-scorehead" data-field="clinvar">ClinVar / UniProt</th><th class="hg-scorehead" data-field="burden">Rare-variant burden</th><th class="hg-scorehead" data-field="gwas">GWAS</th><th class="hg-scorehead" data-field="somatic">Somatic (tumor)</th><th class="hg-scorehead" data-field="drug">Drugs</th><th class="hg-scorehead" data-field="mouse">Mouse model</th><th class="hg-scorehead" data-field="lit">Literature</th><th class="hg-scorehead" data-field="overall">Overall</th></tr></thead>
+            <tbody data-draw="dz_table"></tbody>
+          </table>
+        </div>
+        <div class="hg-dzfoot">
+          <button class="hg-btn" id="dz-send-tract" type="button">Are these worth hitting? → Safety &amp; tractability</button>
+          <button class="hg-btn" id="dz-send-mfg" type="button">Can we make these? → Expression &amp; manufacturability</button>
+          <button class="hg-btn" id="dz-send-genome" type="button">Where are these expressed? → Genome</button>
+          <span class="hg-note">Either button filters all three pages to these genes. Shows up to 40 of the 60 strongest overall associations plus the 60 strongest by genetic evidence.</span>
+        </div>
+      </div>
+    </div>
+    <p class="hg-note">How to read it: the main route is the first of these that scores at least 0.5: curated panels, rare-variant burden, GWAS, somatic. That cut-off is a rule of thumb, not an Open Targets definition. A high score means strong evidence of a link, not a measure of how much the gene raises risk (penetrance). Caveat for autoimmune disease: HLA genes, the largest single genetic risk factor for rheumatoid arthritis, type 1 diabetes and celiac disease, barely appear here. Open Targets gives them no genetic evidence for these diseases (HLA-DRB1 has only literature evidence for rheumatoid arthritis, for example), most likely because the HLA region is too complex for its fine-mapping. Multiple sclerosis appears only as its relapsing-remitting subtype: this Open Targets release has no usable top-level multiple sclerosis entry, so the subtype is the closest honest substitute and carries fewer associations than the disease as a whole. Disease breadth varies a great deal — the largest entries here link over 15,000 genes and the smallest a few hundred, so a short evidence list means thin evidence rather than a short answer.</p>
+  </section>
+  </section>
+
+  <section class="hg-page" id="page-mfg" role="tabpanel" aria-labelledby="tab-mfg" hidden>
+    <h2 class="hg-pagetitle">3 · Expression &amp; manufacturability</h2>
+<section class="hg-section" id="manufacturability">
+    <h2>Expression &amp; manufacturability</h2>
+    <p>What it would take to actually make each protein, worked out from its UniProt sequence features. The Genome page tells you what a gene does; this one tells you whether you could put the protein in a bioreactor. Send a disease’s genes here from the Disease genetics page to triage its targets.</p>
+    <p class="hg-lede" id="m-takeaway">Of the <b data-draw="m_scored" data-source="m_summary" data-field="scored" data-row="0">—</b> genes here with a UniProt feature record, <b data-draw="m_easy" data-source="m_summary" data-field="easy" data-row="0">—</b> are straightforward to express and <b data-draw="m_hard" data-source="m_summary" data-field="hard" data-row="0">—</b> are very difficult. <b data-draw="m_access" data-source="m_summary" data-field="accessible" data-row="0">—</b> are extracellularly accessible, and <b data-draw="m_antigen" data-source="m_summary" data-field="antigen" data-row="0">—</b> of those are a soluble construct with no BEVS glycan risk — the antigen and antibody-target shortlist. <b data-draw="m_ptm" data-source="m_summary" data-field="ptm_limited" data-row="0">—</b> need a post-translational modification that rules out some hosts outright.</p>
+    <div class="hg-grid">
+      <div class="hg-card" id="card-mband"><h3>Expression difficulty</h3><p class="hg-sub">Composite of topology, disulfides, N-sequons and length</p><div class="hg-chart dash-skeleton" data-draw="c_mband" data-source="m_band"></div></div>
+      <div class="hg-card" id="card-mstrat"><h3>Construct strategy</h3><p class="hg-sub">What you would have to build in the vector</p><div class="hg-chart dash-skeleton" data-draw="c_mstrat" data-source="m_strategy"></div></div>
+      <div class="hg-card" id="card-maccess"><h3>Extracellular accessibility</h3><p class="hg-sub">First screen for an antigen or antibody target</p><div class="hg-chart dash-skeleton" data-draw="c_maccess" data-source="m_access"></div></div>
+      <div class="hg-card" id="card-mglycan"><h3>BEVS glycan risk</h3><p class="hg-sub">Sf9 and Hi-5 give paucimannose, not complex sialylated glycans</p><div class="hg-chart dash-skeleton" data-draw="c_mglycan" data-source="m_glycan"></div></div>
+      <div class="hg-card hg-wide" id="card-mhosts">
+        <h3>Host fit</h3><p class="hg-sub">Every gene scored against all four hosts. Membrane topology drives all of them; glycan handling is what separates them.</p>
+        <div class="hg-chart dash-skeleton" data-draw="c_mhosts" data-source="m_hosts"></div>
+      </div>
+      <div class="hg-card" id="card-mhost"><h3>First-choice host</h3><p class="hg-sub">Heuristic starting point, not a decision</p><div class="hg-chart dash-skeleton" data-draw="c_mhost" data-source="m_host"></div></div>
+      <div class="hg-card hg-wide" id="card-mtable">
+        <h3>Per-gene detail</h3>
+        <p class="hg-sub">Raw feature counts beside the verdicts, so you can overrule a call. Hardest first. Click a gene to look it up in the gene explorer on the Genome page.</p>
+        <div class="hg-tablewrap">
+          <table class="hg-table hg-num" data-source="m_shown" data-row-key="gene">
+            <thead><tr><th data-field="gene">Gene</th><th class="hg-nh" data-field="len">Residues</th><th class="hg-nh" data-field="tm">TM</th><th class="hg-nh" data-field="ss">S–S</th><th class="hg-nh" data-field="nglyc">N-glyc</th><th class="hg-nh" data-field="oglyc">O-glyc</th><th data-field="signal">Signal</th><th data-field="gpi">GPI</th><th class="hg-nh" data-field="gla">Gla</th><th class="hg-nh" data-field="score">Score</th><th data-field="band">Difficulty</th><th data-field="strategy">Construct strategy</th><th data-field="access">Access</th><th data-field="ptm">Host-limiting PTM</th><th data-field="sf9">Sf9</th><th data-field="cho">CHO</th><th data-field="ecoli">E. coli</th><th data-field="yeast">Yeast</th><th data-field="rec">First choice</th></tr></thead>
+            <tbody data-draw="m_table"></tbody>
+          </table>
+        </div>
+        <div class="hg-dzfoot">
+          <button class="hg-btn" id="m-send-tract" type="button">Are these worth hitting? → Safety &amp; tractability</button>
+          <button class="hg-btn" id="m-send-genome" type="button">Where are these expressed? → Genome</button>
+          <span class="hg-note">Shows up to 60 genes. 613 of the 20,162 protein-coding genes have no reviewed UniProt entry and are left out of this page.</span>
+        </div>
+      </div>
+    </div>
+    <details class="hg-notes" id="m-notes">
+      <summary>How these scores are worked out, and where they are wrong</summary>
+      <p><b>These rules are my engineering heuristics, not anything UniProt or HPA asserts.</b> Every raw count sits beside its verdict in the table so you can overrule it. The difficulty score adds four independent penalties — transmembrane count, disulfide count, N-sequon count and chain length — plus one for a GPI anchor, and bands the total.</p>
+      <ul>
+        <li><b>Why the host calls differ.</b> Membrane topology sets the ceiling for every host. What separates them is glycan handling: <i>E. coli</i> does none and has a reducing cytoplasm, so disulfide-rich and glycan-critical proteins need refolding or another host; yeast hypermannosylates N-sequons, which is immunogenic in humans; Sf9 and Hi-5 give paucimannose with no sialylation; CHO gives human-like complex glycans. “Aglycosyl only” means <i>E. coli</i> can make it, but without glycans — a real product class, not a failure.</li>
+        <li><b>Validated against known routes.</b> Insulin, filgrastim and somatropin land on <i>E. coli</i>, which is how they are actually made. EPO shows three N- and one O-sequon and routes to CHO, matching the fact that its sialylation sets serum half-life. Factor VIII comes out very difficult. Interferon beta-1b is “aglycosyl only” in <i>E. coli</i>, which is exactly what Betaseron is.</li>
+        <li><b>Vitamin K-dependent γ-carboxylation is now read.</b> The <i>Gla</i> column counts γ-carboxyglutamate residues. Insect cells carboxylate glutamate poorly and <i>E. coli</i> and yeast not at all, so a Gla-domain protein made anywhere but a mammalian host comes out inactive however good the titer — those hosts are marked Hard or Unsuitable and CHO becomes the first choice. Eleven proteins qualify, among them factors II, VII, IX and X, protein C, protein S and protein Z, which is why factor IX now routes to CHO as it should. A true Gla domain carries 9–13 residues, so the threshold is two, which ignores lone low-confidence annotations such as transthyretin’s single site.</li>
+        <li><b>Other host-specific modifications are still unread</b>, including tyrosine sulfation (factor IX carries one), proline hydroxylation and β-hydroxyaspartate. They are rarer determinants than γ-carboxylation but can matter for a specific molecule.</li>
+        <li><b>Other limits.</b> A sequon is a site that <i>can</i> be glycosylated, not proof that it is occupied in a given host. Nothing here predicts titer, aggregation, proteolysis or codon usage, and the scores say nothing about whether a protein is a good biological target — that is what the disease section is for.</li>
+        <li><b>Glycation is excluded.</b> UniProt annotates non-enzymatic glucose adducts on lysine as “N-linked (Glc) (glycation)”. Counting those would give albumin 24 N-glycosylation sites when it has none, so glycation, rare-variant-only and in-vitro-only sites are dropped and each position is counted once however many alternative glycan structures it carries.</li>
+      </ul>
+    </details>
+  </section>
+  </section>
+
+  <section class="hg-page" id="page-tract" role="tabpanel" aria-labelledby="tab-tract" hidden>
+    <h2 class="hg-pagetitle">4 · Safety &amp; tractability</h2>
+    <section class="hg-section" id="tractability">
+    <h2>Safety &amp; tractability</h2>
+    <p>For the strongest targets of the disease picked on page 2: whether anyone has drugged them, by which modality, and what hitting them is known to cost. Three questions, in the order a programme has to answer them.</p>
+    <div class="hg-routes">
+      <div class="hg-route" id="route-tract"><h3>Can it be drugged, and how?</h3><p>Open Targets grades every target for small molecules, antibodies and degraders. Clinical precedent — an approved drug or a trial — outranks any structural prediction, so the tiers here collapse the predicted buckets into one “Predicted”. A target already carrying an approved drug in a modality is the safest bet in that modality and the least novel.</p></div>
+      <div class="hg-route" id="route-abcheck"><h3>Is an antibody actually going to reach it?</h3><p>Open Targets’ antibody grade rests on <em>predicted</em> localisation from UniProt and GO. The Human Protein Atlas localises the same proteins by immunofluorescence. Where the two disagree, a biologics plan is resting on one of them without knowing it, so the disagreements are called out rather than averaged away.</p></div>
+      <div class="hg-route" id="route-safety"><h3>What does hitting it cost?</h3><p>Two independent reads. Open Targets records observed safety liabilities — the adverse events and toxicities tied to that target. Separately, a target expressed everywhere has no tissue window, and one elevated in heart, brain, liver, kidney, bone marrow or lung carries on-target toxicity risk there. Breadth of expression is a liability the liability list does not capture.</p></div>
+    </div>
+    <p class="hg-lede" id="tr-takeaway">Of the <b data-draw="tr_targets" data-source="tr_summary" data-field="targets" data-row="0">—</b> strongest targets for <b data-draw="tr_disease" data-source="tr_summary" data-field="disease" data-row="0">—</b>: <b data-draw="tr_approved" data-source="tr_summary" data-field="approved" data-row="0">—</b> with an approved drug already in some modality, <b data-draw="tr_untouched" data-source="tr_summary" data-field="untouched" data-row="0">—</b> with no tractability evidence at all, <b data-draw="tr_liable" data-source="tr_summary" data-field="liable" data-row="0">—</b> with recorded safety liabilities, and <b data-draw="tr_broad" data-source="tr_summary" data-field="broad" data-row="0">—</b> expressed too broadly to leave a tissue window. Open Targets and the Protein Atlas disagree about <b data-draw="tr_disagree" data-source="tr_summary" data-field="disagree" data-row="0">—</b> of them on antibody accessibility.</p>
+    <div class="hg-grid">
+      <div class="hg-card hg-wide" id="card-trmod">
+        <h3>Tractability by modality</h3><p class="hg-sub">Best tier each target reaches, per modality</p>
+        <div class="hg-chart dash-skeleton" data-draw="c_trmod" data-source="tr_mod"></div>
+      </div>
+      <div class="hg-card" id="card-trabcheck"><h3>Antibody accessibility cross-check</h3><p class="hg-sub">Open Targets prediction vs HPA immunofluorescence. Click to narrow the table.</p><div class="hg-chart dash-skeleton" data-draw="c_trabcheck" data-source="tr_abcheck"></div></div>
+      <div class="hg-card" id="card-trwindow"><h3>Expression window</h3><p class="hg-sub">How much healthy tissue a drug would also hit. Click to narrow the table.</p><div class="hg-chart dash-skeleton" data-draw="c_trwindow" data-source="tr_window"></div></div>
+      <div class="hg-card hg-wide" id="card-trevents"><h3>Recorded safety liabilities</h3><p class="hg-sub">Most frequent events across these targets (top 15)</p><div class="hg-chart dash-skeleton" data-draw="c_trevents" data-source="tr_events"></div></div>
+      <div class="hg-card hg-wide" id="card-trtable">
+        <h3>Per-target detail</h3>
+        <p class="hg-sub">Most liabilities first. Click a gene to look it up in the gene explorer on the Genome page.</p>
+        <div class="hg-tablewrap">
+          <table class="hg-table" data-source="tr_shown" data-row-key="gene">
+            <thead><tr><th data-field="gene">Target</th><th data-field="sm">Small molecule</th><th data-field="ab">Antibody</th><th data-field="pr">Degrader</th><th data-field="access">HPA location</th><th data-field="abcheck">Cross-check</th><th class="hg-nh" data-field="liab">Liabilities</th><th data-field="events">Recorded events</th><th data-field="window">Expression window</th><th data-field="vital">Vital organs</th></tr></thead>
+            <tbody data-draw="tr_table"></tbody>
+          </table>
+        </div>
+        <div class="hg-dzfoot">
+          <button class="hg-btn" id="tr-send-mfg" type="button">Can we make these? → Expression &amp; manufacturability</button>
+          <span class="hg-note">Covers the 25 targets most strongly associated with the disease, narrowed to a sent gene set when one is in force.</span>
+        </div>
+      </div>
+    </div>
+    <details class="hg-notes" id="tr-notes">
+      <summary>How to read this, and what it does not tell you</summary>
+      <p>Tractability tiers and safety liabilities come from Open Targets as published. The cross-check, the expression window and the vital-organ flag are mine, worked out by joining that record to the Protein Atlas data on page 1.</p>
+      <ul>
+        <li><b>“Predicted” is not “druggable”.</b> For small molecules it means a structure, pocket or ligand exists, or the target is in a druggable family; for antibodies it means localisation suggests the protein is reachable; for degraders it means ubiquitination or a binder is on record. None of that is evidence a drug can be made, only that the idea is not ruled out.</li>
+        <li><b>An approved drug is not a free pass.</b> It says the modality works on this target, not that it works for this disease. The glucocorticoid receptor is an approved small-molecule target carrying dozens of liabilities — insulin resistance, osteoporosis, raised blood pressure — which is precisely the steroid trade-off.</li>
+        <li><b>Absence of liabilities means absence of records</b>, not safety. A target nobody has drugged has nothing to record. Read the liability count alongside the tractability tier: zero liabilities on an untouched target tells you nothing at all.</li>
+        <li><b>The expression window is a proxy.</b> “Broadly expressed” uses the Protein Atlas low-tissue-specificity call, and the vital-organ flag fires when a tissue among heart muscle, brain, liver, kidney, bone marrow or lung is one where the gene is elevated. Neither accounts for absolute level, cell type within the organ, or whether the drug reaches that tissue at all.</li>
+        <li><b>The cross-check does not say who is right.</b> It says the two sources differ. HPA’s call rests on antibody staining, which has its own failure modes; Open Targets’ rests on sequence-based prediction. A disagreement is a prompt to look, not a verdict.</li>
+      </ul>
+    </details>
+  </section>
+  </section>
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="dash-lite.js"></script>
+<script src="calc.js"></script>
+<script src="draw.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
