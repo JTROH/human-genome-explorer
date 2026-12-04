@@ -39,6 +39,31 @@ HUGO Gene Nomenclature Committee at the European Bioinformatics Institute.
 
 Derived fields: approved symbol, approved name, locus group, locus type.
 
+## Reactome — `docs/data/pathways.json`
+
+Source: Reactome current release, `Ensembl2Reactome_All_Levels.txt`,
+`ReactomePathways.txt` and `ReactomePathwaysRelation.txt`,
+<https://reactome.org/download-data>.
+Licence: Reactome releases its pathway data under CC0 1.0 (public domain
+dedication). Attribution is encouraged but not required; it is given here
+anyway. Note that Reactome's pathway *illustrations and artwork* are licensed
+separately under CC BY 4.0 — none of that artwork is used or redistributed here,
+only the membership data.
+Attribution: Reactome, <https://reactome.org>.
+
+Derived content: human rows only; manually curated (TAS) annotations only, with
+orthology-inferred (IEA) rows dropped; Ensembl gene IDs mapped to HGNC symbols
+through the gene build above; the top-level terms derived by walking the pathway
+hierarchy to its roots; and membership restricted to pathways holding 5 to 600
+protein-coding genes. The resulting background is 10,584 of 20,162
+protein-coding genes.
+
+The size band, the TAS-only choice, the 75% containment rule that collapses
+nested pathways, and the decision to exclude Reactome's Disease branch by
+default are all mine, not Reactome's. The enrichment statistics (hypergeometric
+upper tail, Benjamini-Hochberg) are computed in the browser and are not part of
+any upstream dataset.
+
 ## Open Targets — queried live, not redistributed
 
 Source: Open Targets Platform GraphQL API,
@@ -64,3 +89,4 @@ not this repository:
 - The UniProt Consortium. UniProt: the Universal Protein Knowledgebase in 2025. *Nucleic Acids Res* 2025;53:D609–D617.
 - Seal RL, et al. Genenames.org: the HGNC resources in 2023. *Nucleic Acids Res* 2023;51:D1003–D1009.
 - Buniello A, et al. Open Targets Platform: new developments and updates. *Nucleic Acids Res* 2025;53:D1467–D1475.
+- Milacic M, et al. The Reactome Pathway Knowledgebase 2024. *Nucleic Acids Res* 2024;52:D672–D678.

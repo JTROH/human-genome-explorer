@@ -201,7 +201,7 @@ dash.draw('table', (tbody) => {
 
 // ---------- filter chips and search ----------
 const LABELS = {system: 'Organ system', tissue: 'Tissue', spec: 'Specificity', pclass: 'Protein class', mf: 'Molecular function', bp: 'Biological process', loc: 'Location', secr: 'Secretome', disease: 'Disease', chr: 'Chromosome',
-  mband: 'Difficulty', mstrat: 'Construct strategy', maccess: 'Access', mglycan: 'Glycan risk', mhost: 'First-choice host', q: 'Search'};
+  pterm: 'Reactome term', mband: 'Difficulty', mstrat: 'Construct strategy', maccess: 'Access', mglycan: 'Glycan risk', mhost: 'First-choice host', q: 'Search'};
 dash.draw('chips', (el) => {
   const p = dash.params();
   el.replaceChildren();
@@ -556,4 +556,180 @@ dash.draw('tr_table', (tbody) => {
     }
     tbody.append(tr);
   }
+});
+
+// ---------- pathway drawings ----------
+[['p_tested', 'tested'], ['p_annotated', 'annotated'], ['p_background', 'background'], ['p_significant', 'significant']]
+  .forEach(([d, f]) => dash.draw(d, num(f, 'p_summary')));
+[['p_disease', 'disease'], ['p_topname', 'topname'], ['p_topfold', 'topfold']]
+  .forEach(([d, f]) => dash.draw(d, num(f, 'p_summary', true)));
+
+dash.draw('c_pterms', (el) => hbar(el, 'p_terms', 'pterm',
+  'Bar chart of how many of the disease’s genes sit under each top-level Reactome term'));
+
+// Enrichment dot plot. Fold enrichment spans roughly 5x to 100x within one disease,
+// so the x axis is logarithmic: on a linear scale a single D-loop-repair bar at 102x
+// flattens everything else to nothing. Dot area carries the hit count, because a
+// 100-fold enrichment resting on three genes is a different claim from one resting
+// on twelve, and fold alone hides that.
+dash.draw('c_penrich', (el) => {
+  const rows = ready(el, 'p_shown');
+  if (!rows) return;
+  el.replaceChildren();
+  if (!rows.length) {
+    const p = document.createElement('p'); p.className = 'hg-empty';
+    p.textContent = 'No pathway holds at least three of these genes. Try ranking by overall association, or a disease with more annotated genes.';
+    el.append(p); return;
+  }
+  const W = Math.max(280, el.clientWidth), rowH = 26, padR = 14, axisH = 24;
+  const H = rows.length * rowH + axisH + 8;
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H)
+    .attr('role', 'img').attr('aria-label', 'Dot plot of pathway fold enrichment on a logarithmic scale, dot size showing how many disease genes each pathway holds');
+  const probe = svg.append('g');
+  const textW = (t) => { const n = probe.append('text').text(t); const w = n.node().getComputedTextLength(); n.remove(); return w; };
+  const maxLbl = Math.min(W * 0.42, d3.max(rows, (r) => textW(r.name)) || 0);
+  probe.remove();
+  const lw = maxLbl + 10;
+  const lo = d3.min(rows, (r) => r.fold), hi = d3.max(rows, (r) => r.fold);
+  const x = d3.scaleLog().domain([Math.max(1, lo / 1.4), hi * 1.4]).range([lw, W - padR]);
+  const rad = d3.scaleSqrt().domain([0, d3.max(rows, (r) => r.k) || 1]).range([0, 11]);
+  const plotH = rows.length * rowH;
+
+  // log ticks at readable round numbers only; d3's default log ticks crowd badly
+  const ticks = [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 500].filter((t) => t >= x.domain()[0] && t <= x.domain()[1]);
+  const ax = svg.append('g').attr('transform', `translate(0,${plotH})`)
+    .call(d3.axisBottom(x).tickValues(ticks).tickFormat((t) => t + '×').tickSize(-plotH));
+  ax.select('.domain').remove();
+  ax.selectAll('line').attr('stroke', 'var(--cds-chart-grid, var(--color-border))');
+  svg.append('text').attr('x', (lw + W - padR) / 2).attr('y', H - 2).attr('text-anchor', 'middle')
+    .attr('class', 'hg-lbl').style('fill', 'var(--color-fg-muted)').text('fold enrichment over the annotated background');
+
+  const tip = tipFor(el);
+  const g = svg.selectAll('g.hg-row').data(rows).join('g')
+    .attr('class', 'hg-row')
+    .attr('transform', (d, i) => `translate(0,${i * rowH})`)
+    .on('pointermove', (ev, d) => tip.show(ev, d.name,
+      `${d.k} of this pathway’s ${d.K} genes · ${d.fold.toFixed(1)}× enriched · q = ${fmtQ(d.q)}${d.nested ? ` · absorbs ${d.nested} nested pathway${d.nested > 1 ? 's' : ''}` : ''}`))
+    .on('pointerleave', () => tip.hide());
+  g.append('rect').attr('class', 'hg-hit').attr('width', W).attr('height', rowH).attr('fill', 'transparent');
+  g.append('text').attr('class', 'hg-lbl').attr('x', lw - 8).attr('y', rowH / 2).attr('dy', '0.35em').attr('text-anchor', 'end')
+    .each(function (d) {
+      const t = d3.select(this).text(d.name);
+      let s = d.name;
+      while (s.length > 4 && this.getComputedTextLength() > maxLbl) { s = s.slice(0, -2); t.text(s + '…'); }
+    });
+  // significance is carried by fill AND by the 2px ring, never by colour alone
+  g.append('circle')
+    .attr('cx', (d) => x(d.fold)).attr('cy', rowH / 2)
+    .attr('r', (d) => Math.max(4, rad(d.k)))
+    .style('fill', (d) => (d.q < 0.05 ? dash.colors[0] : 'var(--color-bg)'))
+    .style('stroke', (d) => (d.q < 0.05 ? 'var(--color-bg)' : dash.colors[0]))
+    .style('stroke-width', 2);
+
+  const legend = document.createElement('div');
+  legend.className = 'hg-legend';
+  for (const [label, filled] of [['q < 0.05', true], ['not significant', false]]) {
+    const sp = document.createElement('span');
+    const sw = document.createElement('i');
+    sw.style.borderRadius = '50%';
+    sw.style.background = filled ? 'var(--cds-series-1, ' + dash.colors[0] + ')' : 'transparent';
+    sw.style.boxShadow = filled ? 'none' : 'inset 0 0 0 2px ' + dash.colors[0];
+    sp.append(sw, document.createTextNode(label));
+    legend.append(sp);
+  }
+  el.append(legend);
+});
+
+// q-values run from about 1e-85 to 1, so a fixed number of decimals is useless at
+// one end and noise at the other
+function fmtQ(q) {
+  if (q == null) return '';
+  if (q === 0) return '<1e-300';
+  return q < 0.001 ? q.toExponential(1) : q.toFixed(3);
+}
+
+dash.draw('p_table', (tbody) => {
+  const ds = dash.data('p_shown');
+  tbody.replaceChildren();
+  const msg = (text, cls) => { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 8; td.className = cls; td.textContent = text; tr.append(td); tbody.append(tr); };
+  if (ds.status === 'loading') return msg('Testing pathways…', 'hg-empty');
+  if (ds.status === 'error' || ds.status === 'missing') return msg('The pathway table couldn’t load its data.', 'hg-fail');
+  if (ds.status !== 'ok') return msg('—', 'hg-empty');
+  if (!ds.data.length) return msg('No pathway holds at least three of these genes.', 'hg-empty');
+  for (const r of ds.data) {
+    const tr = document.createElement('tr');
+    tr.dataset.key = encodeURIComponent(r.id);
+
+    const tdn = document.createElement('td');
+    const a = document.createElement('a');
+    a.href = 'https://reactome.org/PathwayBrowser/#/' + r.id;
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.name;
+    tdn.append(a);
+    if (r.nested) {
+      const sm = document.createElement('span'); sm.className = 'hg-note';
+      sm.textContent = ` +${r.nested} nested`;
+      tdn.append(sm);
+    }
+    tr.append(tdn);
+
+    const tdt = document.createElement('td'); tdt.textContent = r.top; tr.append(tdt);
+    const tdk = document.createElement('td'); tdk.className = 'hg-n'; tdk.textContent = `${r.k} / ${r.K}`; tr.append(tdk);
+    const tdf = document.createElement('td'); tdf.className = 'hg-n'; tdf.textContent = r.fold.toFixed(1) + '×'; tr.append(tdf);
+    const tdq = document.createElement('td'); tdq.className = 'hg-n'; tdq.textContent = fmtQ(r.q);
+    if (r.q >= 0.05) tdq.style.color = 'var(--color-fg-muted)';
+    tr.append(tdq);
+
+    const tdm = document.createElement('td'); tdm.className = 'hg-n';
+    tdm.textContent = r.scored ? `${r.makeable} / ${r.scored}` : '';
+    tdm.title = 'Genes in this pathway that look straightforward or moderate to express, of those with a UniProt feature record';
+    if (r.scored && r.makeable === 0) tdm.style.color = 'var(--color-warn)';
+    tr.append(tdm);
+
+    const tdg = document.createElement('td');
+    tdg.textContent = r.hits.length > 12 ? r.hits.slice(0, 12).join(', ') + ` … and ${r.hits.length - 12} more` : r.hits.join(', ');
+    tr.append(tdg);
+
+    const tds = document.createElement('td');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'hg-btn';
+    b.textContent = `Send ${r.hits.length} →`;
+    b.setAttribute('aria-label', `Put the ${r.hits.length} genes of ${r.name} in force on every page`);
+    b.addEventListener('click', () => {
+      const sum = dash.data('p_summary');
+      const dz = sum.status === 'ok' && sum.data[0] ? sum.data[0].disease : 'disease';
+      dash.setParams({genes: r.hits, gset: `${dz} · ${r.name}`});
+      if (window.openPage) window.openPage('page-tract');
+    });
+    tds.append(b); tr.append(tds);
+    tbody.append(tr);
+  }
+});
+
+// pathway page controls
+// The 103-disease list is markup, and it lives once — on page 2. Page 5's picker
+// clones it rather than repeating it, so the two can never drift apart. Built on
+// the first draw only; later draws just set the value, which leaves an open
+// dropdown and the caret alone.
+dash.draw('pw_picker', (el) => {
+  let sel = el.querySelector('select');
+  if (!sel) {
+    const src = document.querySelector('#dz-disease');
+    if (!src) return;
+    sel = document.createElement('select');
+    sel.className = 'dash-select';
+    sel.id = 'pw-disease';
+    sel.setAttribute('aria-label', 'Disease');
+    for (const node of src.children) sel.append(node.cloneNode(true));
+    sel.addEventListener('change', () => dash.setParams({dz: sel.value, dcat: '', pterm: ''}));
+    el.replaceChildren(sel);
+  }
+  const cur = dash.params().dz;
+  if (cur && sel.value !== cur) sel.value = cur;
+});
+document.querySelectorAll('#pw-set').forEach((sel) => sel.addEventListener('change', () => dash.setParams({pset: sel.value, pterm: ''})));
+document.querySelectorAll('#pw-dis').forEach((sel) => sel.addEventListener('change', () => dash.setParams({pdis: sel.value, pterm: ''})));
+dash.onData(() => {
+  const p = dash.params();
+  document.querySelectorAll('#pw-set').forEach((s) => { const v = p.pset || 'overall'; if (s.value !== v) s.value = v; });
+  document.querySelectorAll('#pw-dis').forEach((s) => { const v = p.pdis || ''; if (s.value !== v) s.value = v; });
 });

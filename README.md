@@ -2,10 +2,11 @@
 
 **[Open the dashboard →](https://jtroh.github.io/human-genome-explorer/)**
 
-Every human protein-coding gene in one filter set, read four ways: what the gene
+Every human protein-coding gene in one filter set, read five ways: what the gene
 is and where it is expressed, which diseases it is linked to and on what kind of
-evidence, whether the protein could plausibly be made in a given expression host,
-and whether the target is already drugged, reachable, and safe to hit.
+evidence, which signalling cascades those disease genes converge on, whether the
+protein could plausibly be made in a given expression host, and whether the
+target is already drugged, reachable, and safe to hit.
 
 The point of putting these four together is the hand-off between them. Target
 triage normally means a disease-genetics list in one tab, a tractability lookup in
@@ -44,6 +45,34 @@ suitability verdict for Sf9/BEVS, CHO, *E. coli* and yeast.
 **4 · Safety & tractability** pulls Open Targets' tractability buckets (small
 molecule, antibody, PROTAC, other modalities) down to one best tier per target,
 alongside known safety liabilities and clinical precedent.
+
+**5 · Pathways** is where a gene list becomes a mechanism. For the disease's top
+genes it runs a hypergeometric test against every Reactome pathway — is this
+cascade over-represented relative to the annotated background? — corrects across
+the ~2,000 tests with Benjamini–Hochberg, and reports fold enrichment with a
+q-value. Any pathway's genes can be pushed to the other pages in one click, so
+"which of these six are already drugged, and could we express them" is asked of
+one cascade rather than a flat list of sixty genes.
+
+Three choices make the difference between this being useful and being noise.
+Raw counts are not used: Reactome's Signal Transduction root holds 2,518 genes
+and would top every disease, so only pathways of 5–600 genes are tested. Nested
+pathways are collapsed — Reactome is a hierarchy, and breast cancer otherwise
+fills its top six rows with the same eleven homologous-recombination genes;
+where one pathway's hits are ≥75% contained in a higher-ranked one it is
+absorbed and counted as "+n nested". And Reactome's Disease branch is excluded
+by default, because those pathways were curated *because* these genes cause
+these diseases, which makes testing a disease gene set against them circular.
+
+The gene set itself is a control, not a fixed input, and it matters more than it
+looks. Open Targets' overall association score folds in drug evidence, so
+ranking by it surfaces a disease's *current therapy* targets — tubulins rank
+high for breast cancer because taxanes treat it, not because tubulin genetics
+cause it. Ranking by genetic evidence alone asks what drives the disease. For
+type 2 diabetes the two lists share only about a fifth of their genes and return
+different pathways: overall is dominated by mitochondrial Complex I, genetic by
+regulation of insulin secretion and FGFR signalling. Neither is wrong; they
+answer different questions.
 
 ## What the manufacturability call is, and what it is not
 
@@ -85,9 +114,20 @@ cell-line, clone and process dependent, and nothing here measures it.
 ## Data, and how current it is
 
 Gene annotation is a static build: Human Protein Atlas v26 (CC BY 4.0), UniProt
-reviewed human proteome (CC BY 4.0), and HGNC nomenclature. Those three ship in
-`docs/data/` as columnar JSON and are refreshed only when the build scripts are
-re-run.
+reviewed human proteome (CC BY 4.0), HGNC nomenclature, and Reactome pathway
+membership (CC0). Those ship in `docs/data/` and are refreshed only when the
+build scripts are re-run.
+
+The Reactome layer keeps manually curated (TAS) annotations only, dropping
+orthology-inferred rows. That leaves 10,584 of the 20,162 protein-coding genes
+annotated, and that set — not all 20,162 — is the enrichment background. The
+unannotated half are not "outside the pathway"; they are unknown, which is why
+they are excluded from the denominator rather than counted as negatives. Worth
+holding onto when reading a q-value: Open Targets associations and Reactome
+annotations are both built largely from published work, so a well-studied gene
+is over-represented on both sides of the test. That shared ascertainment bias
+inflates significance in a way the hypergeometric assumes away. The q-values
+rank hypotheses; they are not inference about a population.
 
 Disease genetics and tractability are **not** stored here. They are queried live
 from the Open Targets GraphQL API by the reader's own browser, so those two pages
@@ -101,10 +141,17 @@ Cite the primary sources, not this repository.
 ## Rebuilding the data
 
 ```bash
-python3 scripts/build.py       # -> out/genes.json, out/loci.json  (HGNC + HPA)
-python3 scripts/build_mfg.py   # -> out/mfg.json                   (UniProt features)
-cp out/*.json docs/data/
+python3 scripts/build.py        # -> out/genes.json, out/loci.json  (HGNC + HPA)
+python3 scripts/build_mfg.py    # -> out/mfg.json                   (UniProt features)
+python3 scripts/build_pathways.py \
+    raw/ReactomePathwaysRelation.txt raw/ReactomePathways.txt \
+    raw/human_e2r.tsv out/genes.json out/pathways.json
+python3 scripts/build_site.py   # assembles docs/ from artifact-source/ + out/
 ```
+
+`build_pathways.py` wants `Ensembl2Reactome_All_Levels.txt` pre-filtered to
+human (`awk -F'\t' '$6=="Homo sapiens"'`), since the all-species file is 500 MB.
+It depends on `out/genes.json`, so run `build.py` first.
 
 Both scripts download their inputs. `build.py` needs the HGNC complete set and
 `proteinatlas.tsv`; `build_mfg.py` streams the reviewed human proteome from the
@@ -122,7 +169,11 @@ cd docs && python3 -m http.server 8000
 
 ## Repository layout
 
-`docs/` is the deployed site, served by GitHub Pages. `docs/dash-lite.js` is a
+`docs/` is the deployed site, served by GitHub Pages, and it is generated —
+edit `artifact-source/` and run `scripts/build_site.py`, never `docs/index.html`
+directly. The artifact source has no document shell, because in its hosted form
+the host supplies one; copying it across by hand produces a page with no
+`<head>` and no runtime. `docs/dash-lite.js` is a
 small standalone runtime — loaders, a calc cache, parameter interpolation and
 redraw scheduling — that reimplements the host API the dashboard was originally
 written against, so `calc.js`, `draw.js` and `nav.js` run unmodified in a plain

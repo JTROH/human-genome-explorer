@@ -2,7 +2,7 @@
 // one carry `hidden`, and nothing inside a hidden section loads or draws. So opening a
 // page is what makes its data load -- the Open Targets query on page 2 does not run until
 // someone goes there.
-const PAGES = ['page-genome', 'page-disease', 'page-mfg', 'page-tract'];
+const PAGES = ['page-genome', 'page-disease', 'page-mfg', 'page-tract', 'page-pathway'];
 
 // Rerun every drawing inside a section. A section that was hidden never drew, and the
 // section itself is the one thing a drawing cannot unhide, so this runs from the outside.
@@ -38,7 +38,7 @@ window.openPage = openPage;   // the gene-explorer jumps on pages 2 and 3 need i
 })();
 
 // ---------- the shared gene set, and the hand-offs that create it ----------
-const PAGE_NAME = {'page-genome': 'Genome', 'page-disease': 'Disease genetics', 'page-mfg': 'Expression & manufacturability', 'page-tract': 'Safety & tractability'};
+const PAGE_NAME = {'page-genome': 'Genome', 'page-disease': 'Disease genetics', 'page-mfg': 'Expression & manufacturability', 'page-tract': 'Safety & tractability', 'page-pathway': 'Pathways'};
 
 function sendGenes(target) {
   const shown = dash.data('dz_shown');

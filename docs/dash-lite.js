@@ -24,8 +24,7 @@
     system: '', tissue: '', spec: '', pclass: '', mf: '', bp: '', loc: '', secr: '',
     disease: '', chr: '', q: '', dz: 'MONDO_0007254', drank: 'overall', dcat: '',
     genes: '', gset: '', mband: '', mstrat: '', maccess: '', mglycan: '', mhost: '',
-    tcheck: '', twin: ''
-  };
+    tcheck: '', twin: '', pset: '', pdis: '', pterm: ''};
 
   var DZ_QUERY = 'query($id: String!) { disease(efoId: $id) { id name overall: associatedTargets(page: {index: 0, size: 60}) { count rows { score target { id approvedSymbol approvedName } datatypeScores { id score } datasourceScores { id score } } } genetic: associatedTargets(page: {index: 0, size: 60}, orderByScore: "genetic_association") { rows { score target { id approvedSymbol approvedName } datatypeScores { id score } datasourceScores { id score } } } } }';
   var TRACT_QUERY = 'query($id: String!) { disease(efoId: $id) { id name associatedTargets(page: {index: 0, size: 25}) { count rows { score target { id approvedSymbol tractability { label modality value } safetyLiabilities { event effects { direction dosing } biosamples { tissueLabel cellLabel } } } } } } }';
@@ -35,6 +34,7 @@
     genes: {kind: 'file', url: 'data/genes.json'},
     loci: {kind: 'file', url: 'data/loci.json'},
     mfg: {kind: 'file', url: 'data/mfg.json'},
+    pathways: {kind: 'file', url: 'data/pathways.json'},
     dz_assoc: {kind: 'graphql', query: DZ_QUERY, variables: {id: '{{dz}}'}},
     tract: {kind: 'graphql', query: TRACT_QUERY, variables: {id: '{{dz}}'}}
   };

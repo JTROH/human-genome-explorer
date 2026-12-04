@@ -367,3 +367,173 @@ dash.calc('tr_shown', {
       .sort((a, b) => b.liab - a.liab || b.score - a.score || d3.ascending(a.gene, b.gene));
   },
 });
+
+// ---------- pathways (Reactome) ----------
+// The file carries three things: the top-level terms, the curated-annotated gene
+// background with a bitmask of which terms each gene falls under, and the
+// individual pathways in a testable size band with their member genes.
+dash.loader('pathways', {
+  description: 'Reactome curated (TAS) human pathway membership: top-level terms, the annotated gene background with a term bitmask per gene, and pathways sized 5–600 genes.',
+  fn: ({answer}) => {
+    // Lookup tables every pathway calc needs; built once per load rather than per calc.
+    window.PWX = {
+      terms: answer.terms, genes: answer.genes, mask: answer.mask, meta: answer.meta,
+      index: new Map(answer.genes.map((s, i) => [s, i])),
+      diseaseTerm: answer.terms.indexOf('Disease'),
+    };
+    return {columns: ['id', 'name', 'top', 'tops', 'g'], rows: answer.pw};
+  },
+});
+
+// Lanczos log-gamma (g=7), so the hypergeometric can be summed in log space and
+// not overflow: C(10584, 60) has about 160 digits.
+const LANCZOS = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+  -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+function lgamma(z) {
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgamma(1 - z);
+  z -= 1;
+  let x = LANCZOS[0];
+  for (let i = 1; i < 9; i++) x += LANCZOS[i] / (z + i);
+  const t = z + 7.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+}
+const logC = (n, k) => (k < 0 || k > n ? -Infinity : lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1));
+
+// P(X >= k) for X ~ Hypergeometric(N, K, n): the chance of landing k or more of
+// this pathway's genes by drawing n genes at random from the annotated background.
+function hyperSF(k, N, K, n) {
+  if (k <= 0) return 1;
+  const hi = Math.min(n, K);
+  if (k > hi) return 0;
+  const den = logC(N, n);
+  let tot = 0;
+  for (let i = k; i <= hi; i++) tot += Math.exp(logC(K, i) + logC(N - K, n - i) - den);
+  return Math.min(1, tot);
+}
+
+// Benjamini–Hochberg: ~2,000 pathways are tested at once, so raw p-values would
+// put dozens of chance hits at the top. Returns q in the input order.
+function bhq(ps) {
+  const m = ps.length;
+  if (!m) return [];
+  const order = ps.map((p, i) => i).sort((a, b) => ps[a] - ps[b]);
+  const q = new Array(m);
+  let prev = 1;
+  for (let rank = m; rank >= 1; rank--) {
+    const i = order[rank - 1];
+    prev = Math.min(prev, ps[i] * m / rank);
+    q[i] = prev;
+  }
+  return q;
+}
+
+const P_MINK = 3;        // fewer than three hits is not worth testing
+const P_CONTAIN = 0.75;  // collapse a pathway whose hits are this contained in a kept one
+
+// The gene set being tested. Open Targets' overall score folds in drug evidence,
+// so ranking by it puts a disease's *current therapy* targets near the top
+// (tubulins score high for breast cancer because taxanes treat it). Ranking by
+// genetic evidence alone asks the causal question instead.
+dash.calc('p_set', {
+  inputs: ['dz_rows'], title: 'Gene set under test',
+  description: 'The 60 top-ranked disease genes, by overall association or by genetic evidence alone.',
+  fn: (rows) => {
+    const key = dash.params().pset === 'genetic' ? 'genetic' : 'overall';
+    return rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key] || d3.ascending(a.gene, b.gene)).slice(0, 60);
+  },
+});
+
+dash.calc('p_terms', {
+  inputs: ['pathways', 'p_set'], title: 'Disease genes per top-level Reactome term',
+  description: 'How the tested genes spread across the roots of the Reactome hierarchy. A gene can sit under several, so these do not sum to the gene count.',
+  fn: (pw, set) => {
+    const X = window.PWX;
+    if (!X) return [];
+    const counts = X.terms.map(() => 0);
+    let annotated = 0;
+    for (const r of set) {
+      const i = X.index.get(r.gene);
+      if (i == null) continue;
+      annotated++;
+      const m = X.mask[i];
+      for (let t = 0; t < X.terms.length; t++) if (m & (1 << t)) counts[t]++;
+    }
+    return X.terms.map((label, t) => ({label, genes: counts[t], pct: annotated ? Math.round(100 * counts[t] / annotated) : 0}))
+      .filter((r) => r.genes > 0).sort((a, b) => b.genes - a.genes);
+  },
+});
+
+dash.calc('p_enrich', {
+  inputs: ['pathways', 'p_set'], title: 'Enriched pathways',
+  description: 'Hypergeometric upper-tail test per pathway against the curated-annotated background, Benjamini–Hochberg corrected, then collapsed so nested pathways returning the same genes appear once.',
+  fn: (pw, set) => {
+    const X = window.PWX;
+    if (!X || !pw.length) return [];
+    const includeDisease = dash.params().pdis === 'include';
+    const drawn = new Set();
+    for (const r of set) { const i = X.index.get(r.gene); if (i != null) drawn.add(i); }
+    const n = drawn.size, N = X.genes.length;
+    if (!n) return [];
+    const rows = [];
+    for (const p of pw) {
+      // Reactome's Disease branch was curated because these genes cause these
+      // diseases, so testing a disease gene set against it is partly circular.
+      if (!includeDisease && p.tops.indexOf(X.diseaseTerm) !== -1) continue;
+      const hits = [];
+      for (const gi of p.g) if (drawn.has(gi)) hits.push(gi);
+      if (hits.length < P_MINK) continue;
+      const K = p.g.length, k = hits.length;
+      rows.push({id: p.id, name: p.name, top: X.terms[p.top], k, K, n, N,
+        fold: (k / n) / (K / N), p: hyperSF(k, N, K, n),
+        hits: hits.map((i) => X.genes[i]), hitset: new Set(hits), nested: 0});
+    }
+    const qs = bhq(rows.map((r) => r.p));
+    rows.forEach((r, i) => { r.q = qs[i]; });
+    rows.sort((a, b) => a.p - b.p || b.fold - a.fold);
+    // Reactome nests pathways, so a parent and its children can return an
+    // identical hit set. Keep the most significant and absorb the rest, rather
+    // than printing the same eleven genes six times.
+    const kept = [];
+    for (const r of rows) {
+      let dup = null;
+      for (const kr of kept) {
+        let o = 0;
+        for (const h of r.hitset) if (kr.hitset.has(h)) o++;
+        if (o / r.k >= P_CONTAIN) { dup = kr; break; }
+      }
+      if (dup) dup.nested++; else kept.push(r);
+    }
+    return kept.map(({hitset, ...r}) => r);
+  },
+});
+
+dash.calc('p_summary', {
+  inputs: ['p_set', 'p_enrich', 'dz_summary'], title: 'Pathway summary',
+  fn: (set, enr, dz) => {
+    const X = window.PWX;
+    const annotated = X ? set.filter((r) => X.index.has(r.gene)).length : 0;
+    const sig = enr.filter((r) => r.q < 0.05);
+    return [{
+      disease: dz.length ? dz[0].disease : '',
+      tested: set.length, annotated, background: X ? X.genes.length : 0,
+      coverage: set.length ? Math.round(100 * annotated / set.length) : 0,
+      pathways: enr.length, significant: sig.length,
+      topname: sig.length ? sig[0].name : '', topfold: sig.length ? Math.round(sig[0].fold) : 0,
+      topterm: sig.length ? sig[0].top : '',
+    }];
+  },
+});
+
+dash.calc('p_shown', {
+  inputs: ['p_enrich', 'mfg'], title: 'Enriched pathways shown (up to 20)',
+  description: 'Adds, per pathway, how many of its hit genes look straightforward or moderate to express — the join between pathway membership and the manufacturability read.',
+  fn: (enr, mfg) => {
+    const term = dash.params().pterm || '';
+    const band = new Map((mfg || []).map((m) => [m.gene, m.band]));
+    const EASY = ['Straightforward', 'Moderate'];
+    return enr.filter((r) => !term || r.top === term).slice(0, 20).map((r) => Object.assign({}, r, {
+      makeable: r.hits.filter((g) => EASY.indexOf(band.get(g)) !== -1).length,
+      scored: r.hits.filter((g) => band.has(g)).length,
+    }));
+  },
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Human Genome Explorer</title>
-<meta name="description" content="Every human protein-coding gene classified by organ, function and cellular location, with disease genetics from Open Targets and an expression/manufacturability read from UniProt sequence features.">
+<meta name="description" content="Every human protein-coding gene classified by organ, function and cellular location, with disease genetics and pathway enrichment from Open Targets and Reactome, and an expression/manufacturability read from UniProt sequence features.">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="theme.css">
 <style>
@@ -70,7 +70,7 @@
 .hg-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); margin-top: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
 .hg-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .hg-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-.hg-num td.hg-n { text-align: right; font-variant-numeric: tabular-nums; }
+.hg-num td.hg-n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hg-num th.hg-nh { text-align: right; }
 .hg-verdict { white-space: nowrap; }
 .hg-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: var(--cds-gap-sm); }
@@ -100,7 +100,7 @@
 <body>
 <div id="dash-root">
   <div class="hgx-bar">
-    <p>Standalone build. Gene annotation from the <a href="https://www.proteinatlas.org" rel="noopener">Human Protein Atlas</a> v26 (CC BY 4.0) and <a href="https://www.uniprot.org" rel="noopener">UniProt</a> (CC BY 4.0); gene names from <a href="https://www.genenames.org" rel="noopener">HGNC</a>; disease and target evidence queried live from <a href="https://platform.opentargets.org" rel="noopener">Open Targets</a>. <a href="https://github.com/JTROH/human-genome-explorer" rel="noopener">Source, method and caveats on GitHub</a>.</p>
+    <p>Standalone build. Gene annotation from the <a href="https://www.proteinatlas.org" rel="noopener">Human Protein Atlas</a> v26 (CC BY 4.0) and <a href="https://www.uniprot.org" rel="noopener">UniProt</a> (CC BY 4.0); gene names from <a href="https://www.genenames.org" rel="noopener">HGNC</a>; pathways from <a href="https://reactome.org" rel="noopener">Reactome</a> (CC0); disease and target evidence queried live from <a href="https://platform.opentargets.org" rel="noopener">Open Targets</a>. <a href="https://github.com/JTROH/human-genome-explorer" rel="noopener">Source, method and caveats on GitHub</a>.</p>
     <button class="hg-btn" id="hgx-theme" type="button" aria-pressed="false">Light / dark</button>
   </div>
   <div class="hgx-err" id="hgx-error" role="alert"></div>
@@ -115,16 +115,17 @@
     <button class="hg-tab" id="tab-disease" type="button" role="tab" data-page="page-disease" aria-controls="page-disease" aria-selected="false"><b>2 · Disease genetics</b><span>Which genes drive a disease, and on what kind of evidence</span></button>
     <button class="hg-tab" id="tab-mfg" type="button" role="tab" data-page="page-mfg" aria-controls="page-mfg" aria-selected="false"><b>3 · Expression &amp; manufacturability</b><span>Whether you could make the protein, and in which host</span></button>
     <button class="hg-tab" id="tab-tract" type="button" role="tab" data-page="page-tract" aria-controls="page-tract" aria-selected="false"><b>4 · Safety &amp; tractability</b><span>Whether the target is drugged, reachable, and safe to hit</span></button>
+    <button class="hg-tab" id="tab-pathway" type="button" role="tab" data-page="page-pathway" aria-controls="page-pathway" aria-selected="false"><b>5 &middot; Pathways</b><span>Which cascades a disease&rsquo;s genes converge on, and how strongly</span></button>
   </nav>
 
-  <p class="hg-flow" id="flow">One filter set, four views of it. <b>Genome</b> is the catalogue. <b>Disease genetics</b> names a disease’s genes and the evidence behind each. <b>Expression &amp; manufacturability</b> says whether those proteins can be made. <b>Safety &amp; tractability</b> says whether they are worth hitting. The usual path runs 2 → 4 → 3: pick a disease, check which of its targets are already drugged and what they cost in toxicity, then ask whether you could make them; 2 → 1 instead to see where they are expressed. Whatever you filter on one page holds on the others, and the bar below always shows what is in force.</p>
+  <p class="hg-flow" id="flow">One filter set, five views of it. <b>Genome</b> is the catalogue. <b>Disease genetics</b> names a disease&rsquo;s genes and the evidence behind each. <b>Pathways</b> asks which cascades those genes converge on. <b>Expression &amp; manufacturability</b> says whether those proteins can be made. <b>Safety &amp; tractability</b> says whether they are worth hitting. The usual path runs 2 &rarr; 5 to turn a gene list into a handful of mechanisms, then 4 &rarr; 3 on the genes of whichever mechanism you pick; 2 &rarr; 1 instead to see where they are expressed. Whatever you filter on one page holds on the others, and the bar below always shows what is in force.</p>
 
 <div class="hg-filters" id="filters">
     <input class="hg-search" id="hg-search" type="search" placeholder="Search a gene symbol, name or family (e.g. INS, kinase, solute carrier)" aria-label="Search genes">
     <span class="hg-count"><b data-draw="matches" data-source="match_count">—</b> genes match</span>
     <button class="hg-btn" id="hg-clear" type="button" hidden>Clear all filters</button>
     <div class="hg-chips" data-draw="chips" aria-label="Active filters"></div>
-    <p class="hg-hint">These filters are shared by all three pages. Click any bar to filter every chart everywhere; click it again to remove the filter. Each chart counts the genes that pass all the <em>other</em> filters.</p>
+    <p class="hg-hint">These filters are shared by all five pages. Click any bar to filter every chart everywhere; click it again to remove the filter. Each chart counts the genes that pass all the <em>other</em> filters.</p>
     <div class="hg-setbanner" data-draw="setbanner"></div>
   </div>
 
@@ -461,6 +462,67 @@
       </ul>
     </details>
   </section>
+  </section>
+
+  <section class="hg-page" id="page-pathway" role="tabpanel" aria-labelledby="tab-pathway" hidden>
+    <h2 class="hg-pagetitle">5 &middot; Pathways</h2>
+<section class="hg-section" id="pathways">
+    <h2>Pathways</h2>
+    <p class="hg-lede" id="p-takeaway">Of the <b data-draw="p_tested" data-source="p_summary" data-field="tested" data-row="0">&mdash;</b> top genes for <b data-draw="p_disease" data-source="p_summary" data-field="disease" data-row="0">&mdash;</b>, <b data-draw="p_annotated" data-source="p_summary" data-field="annotated" data-row="0">&mdash;</b> carry curated Reactome annotation and can be tested against a background of <b data-draw="p_background" data-source="p_summary" data-field="background" data-row="0">&mdash;</b> genes. <b data-draw="p_significant" data-source="p_summary" data-field="significant" data-row="0">&mdash;</b> pathways clear a 5% false-discovery rate; the strongest is <b data-draw="p_topname" data-source="p_summary" data-field="topname" data-row="0">&mdash;</b>, enriched <b data-draw="p_topfold" data-source="p_summary" data-field="topfold" data-row="0">&mdash;</b>-fold.</p>
+    <p>A disease&rsquo;s gene list stays a list until you notice that several of its genes sit in the same cascade. This page tests every Reactome pathway for whether the disease&rsquo;s top genes fall into it more often than chance would put them there, which turns a scattered list into a few mechanisms &mdash; and a mechanism is something you can target.</p>
+    <div class="hg-routes">
+      <div class="hg-route" id="route-ptest"><h3>What the test asks</h3><p>Draw the disease&rsquo;s top genes out of the pool of all Reactome-annotated genes. If a pathway holds 27 of those 10,584 and 11 of the 46 drawn are among them, that is far past what random drawing would give. The hypergeometric upper tail puts a number on &ldquo;far past&rdquo;.</p></div>
+      <div class="hg-route" id="route-pfold"><h3>Fold enrichment vs q</h3><p>Fold enrichment is how many times over-represented the pathway is; q is how confident you can be that it is not chance, after correcting for the two thousand pathways tested at once. A small pathway can show a huge fold on three genes and still carry a weak q. Read both.</p></div>
+      <div class="hg-route" id="route-pnext"><h3>What to do with it</h3><p>Pick a cascade and send its genes to the other pages: page 4 says which of them are already drugged or reachable, page 3 says which could actually be expressed and in which host, page 1 says where in the body they act.</p></div>
+    </div>
+    <div class="hg-controls">
+      <label for="pw-disease">Disease
+        <div class="hg-pick" data-draw="pw_picker"></div>
+      </label>
+      <label for="pw-set">Rank genes by
+        <select class="dash-select" id="pw-set" aria-label="Rank genes by">
+          <option value="overall">Overall association</option>
+          <option value="genetic">Genetic evidence only</option>
+        </select>
+      </label>
+      <label for="pw-dis">Reactome Disease branch
+        <select class="dash-select" id="pw-dis" aria-label="Reactome Disease branch">
+          <option value="">Excluded (avoids circularity)</option>
+          <option value="include">Included</option>
+        </select>
+      </label>
+    </div>
+    <div class="hg-grid">
+      <div class="hg-card" id="card-pterms"><h3>Where the disease&rsquo;s genes sit</h3><p class="hg-sub">Top-level Reactome terms. A gene can sit under several, so these do not sum to the gene count. Click to narrow the pathway list.</p><div class="hg-chart dash-skeleton" data-draw="c_pterms" data-source="p_terms"></div></div>
+      <div class="hg-card hg-wide" id="card-penrich"><h3>Enriched pathways</h3><p class="hg-sub">Fold enrichment, log scale. Dot size is how many of the disease&rsquo;s genes the pathway holds. Filled dots clear a 5% false-discovery rate; hollow ones do not.</p><div class="hg-chart dash-skeleton" data-draw="c_penrich" data-source="p_shown"></div></div>
+      <div class="hg-card hg-wide" id="card-ptable">
+        <h3>Pathway detail</h3>
+        <p class="hg-sub">Strongest first. &ldquo;Makeable&rdquo; counts how many of the pathway&rsquo;s disease genes look straightforward or moderate to express, joined from page 3.</p>
+        <div class="hg-tablewrap">
+          <table class="hg-table hg-num" data-source="p_shown" data-row-key="id">
+            <thead><tr><th data-field="name">Pathway</th><th data-field="top">Top-level term</th><th class="hg-nh" data-field="k">Hits / size</th><th class="hg-nh" data-field="fold">Fold</th><th class="hg-nh" data-field="q">q</th><th class="hg-nh" data-field="makeable">Makeable</th><th data-field="hits">Disease genes in this pathway</th><th>Send</th></tr></thead>
+            <tbody data-draw="p_table"></tbody>
+          </table>
+        </div>
+        <div class="hg-dzfoot">
+          <span class="hg-note">Each row&rsquo;s Send button puts that pathway&rsquo;s disease genes in force on every page, so the next question &mdash; can we drug it, can we make it &mdash; is asked of that cascade alone.</span>
+        </div>
+      </div>
+    </div>
+    <details class="hg-notes" id="p-notes">
+      <summary>How to read this, and what it does not tell you</summary>
+      <p>Each pathway is tested with a hypergeometric upper tail: given a background of Reactome-annotated genes, how surprising is it that this many of the disease&rsquo;s genes land in this pathway? About two thousand pathways are tested at once, so the p-values are Benjamini&ndash;Hochberg corrected and the q-value, not the p-value, is what to read.</p>
+      <ul>
+        <li><b>The two gene lists answer different questions.</b> Open Targets&rsquo; overall score folds in drug evidence, so ranking by it puts a disease&rsquo;s <i>current therapy</i> targets near the top &mdash; tubulins score high for breast cancer because taxanes treat it, not because tubulin genetics cause it. Ranking by genetic evidence alone asks what drives the disease. For type 2 diabetes the two lists share only about a fifth of their genes, and they give different pathways. Switch between them before trusting either.</li>
+        <li><b>The background is incomplete, and not at random.</b> Reactome has curated 10,584 of the 20,162 protein-coding genes. The other half are not &ldquo;outside the pathway&rdquo; &mdash; they are unannotated, which is why they are excluded from the denominator rather than counted as negatives. Genes are dropped from the tested set the same way, so the gene count under test is smaller than 60.</li>
+        <li><b>Both inputs carry the same study bias.</b> Open Targets associations and Reactome annotations are both built largely from published work, so a well-studied gene is over-represented on both sides of the test. That correlation inflates significance in a way the hypergeometric assumes away. Read the q-values as a ranking device, not as inference about a population.</li>
+        <li><b>Reactome&rsquo;s Disease branch is partly circular</b> and is excluded by default. Those pathways were curated <i>because</i> these genes cause these diseases, so &ldquo;breast cancer genes are enriched for Diseases of DNA repair&rdquo; largely restates the input. Including them is useful for seeing which curated disease mechanism a gene set matches; it is not independent evidence.</li>
+        <li><b>Nested pathways are collapsed.</b> Reactome is a hierarchy, so a parent and its children often return an identical hit set &mdash; breast cancer otherwise fills its top six rows with the same eleven homologous-recombination genes. Where one pathway&rsquo;s hits are at least 75% contained in a higher-ranked one, it is absorbed and counted in the &ldquo;+n nested&rdquo; note. The absorbed pathways are real; they are just not separate findings.</li>
+        <li><b>Only pathways of 5 to 600 genes are tested.</b> Below five, a single hit looks dramatic and means nothing. Above six hundred the pathway is a root such as Signal Transduction, which holds 2,518 genes and would top every disease regardless of biology. That band is my editorial choice, not Reactome&rsquo;s.</li>
+        <li><b>Enrichment is not causation, and a pathway is not a target.</b> A cascade can be enriched because it sits downstream of the real lesion, or because its genes are simply well annotated. The pathway says where to look; pages 3 and 4 say whether anything in it can be made or drugged.</li>
+      </ul>
+    </details>
+</section>
   </section>
 </div>
 </div>
